@@ -14,7 +14,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 4 | Plants: parameterised SVG (size, vigor, seed, bud, snoozed), list and greenhouse views, demo page | **Done** |
 | 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | **Done** |
 | 6 | Quick plant (global shortcut) and settings screen | **Done** |
-| 7 | Packaging: `.app`, signing and notarization notes | Next |
+| 7 | Packaging: `.app`, signing and notarization notes | **Done** |
 
 Out of scope for the MVP (keep the architecture open to them): Windows, sync,
 custom chat UI (Agent SDK), Jira integration, morning review, cuttings
@@ -202,10 +202,20 @@ What exists:
   ones. Preferences added later get their default.
 - Component tests that open the main and quick windows with a fake backend.
 
-## Step 7: packaging
+## Step 7: packaging (done)
 
-- `wails3 package`, proper bundle name, notes on signing and notarization
-  (needed for reliable notifications).
+What exists:
+
+- `wails3 package` builds `bin/Greenhouse.app` (ad-hoc signed), with its own
+  icon.
+- Greenhouse is in the Dock and the app switcher only while the main window
+  is open, with its own menus. Closing the window leaves the menu bar icon.
+- `wails3 task darwin:package:dmg` makes the disk image;
+  `wails3 task darwin:release` makes a universal one, signed and notarized.
+- [RELEASING.md](RELEASING.md): signing and notarization.
+
+Not tried yet: `darwin:release` up to the end, which needs a Developer ID
+certificate.
 
 ## Decisions
 

@@ -22,7 +22,7 @@ Each topic is a plant:
 > Status: early development. The app skeleton (menu bar, local storage, topic
 > lifecycle), the per-topic Claude Code terminal, the buds, the generated
 > plants and the reminders are in place, as well as quick planting and
-> settings. Packaging comes next.
+> settings.
 
 ## Claude Code sessions
 
@@ -76,7 +76,7 @@ panel.
 
 ## Requirements
 
-- macOS 12 or later
+- macOS 13 or later
 - [Go](https://go.dev/dl/) 1.26 or later
 - [Node.js](https://nodejs.org/) 20 or later with npm
 - [Wails v3 CLI](https://v3.wails.io): `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
@@ -98,11 +98,12 @@ keep development data away from your real greenhouse).
 
 ```sh
 wails3 build        # binary in bin/
-wails3 package      # macOS .app bundle in bin/ (ad-hoc signed)
+wails3 package      # bin/Greenhouse.app, ad-hoc signed: drag it to Applications
 ```
 
 Native notifications need the app bundle (`wails3 package` or `wails3 dev`),
-notarized for distribution. Notes on signing will be added with the packaging step.
+notarized for distribution: see
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ## Project layout
 
