@@ -1,0 +1,117 @@
+package desktop
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+
+	"github.com/edouardpagnier/greenhouse/internal/claude"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/prefs"
+)
+
+// SettingsView is what the settings screen shows and sends back.
+type SettingsView struct {
+	Reminders        bool `json:"reminders"`
+	DoneAfterMinutes int  `json:"doneAfterMinutes"`
+	// Wilting delays by horizon, in minutes.
+	WiltToday   int `json:"wiltToday"`
+	WiltWeek    int `json:"wiltWeek"`
+	WiltMonth   int `json:"wiltMonth"`
+	WiltSomeday int `json:"wiltSomeday"`
+
+	QuietHours bool   `json:"quietHours"`
+	QuietFrom  string `json:"quietFrom"` // HH:MM
+	QuietTo    string `json:"quietTo"`
+
+	Shortcut     string `json:"shortcut"`     // "" for none
+	ClaudeBinary string `json:"claudeBinary"` // "" for automatic
+}
+
+// SettingsStatus tells what the system makes of the settings.
+type SettingsStatus struct {
+	// NotificationsAllowed is false when macOS will not show reminders.
+	NotificationsAllowed bool `json:"notificationsAllowed"`
+	// ShortcutActive is false when the shortcut could not be registered.
+	ShortcutActive bool `json:"shortcutActive"`
+}
+
+func toSettingsView(p prefs.Prefs) SettingsView {
+	return SettingsView{
+		Reminders: p.Reminders, DoneAfterMinutes: p.DoneAfterMinutes,
+		WiltToday:   p.WiltAfterMinutes[domain.HorizonToday],
+		WiltWeek:    p.WiltAfterMinutes[domain.HorizonWeek],
+		WiltMonth:   p.WiltAfterMinutes[domain.HorizonMonth],
+		WiltSomeday: p.WiltAfterMinutes[domain.HorizonSomeday],
+		QuietHours:  p.QuietHours, QuietFrom: p.QuietFrom, QuietTo: p.QuietTo,
+		Shortcut: p.Shortcut, ClaudeBinary: p.ClaudeBinary,
+	}
+}
+
+func (v SettingsView) prefs() prefs.Prefs {
+	return prefs.Prefs{
+		Reminders: v.Reminders, DoneAfterMinutes: v.DoneAfterMinutes,
+		WiltAfterMinutes: map[domain.Horizon]int{
+			domain.HorizonToday: v.WiltToday, domain.HorizonWeek: v.WiltWeek,
+			domain.HorizonMonth: v.WiltMonth, domain.HorizonSomeday: v.WiltSomeday,
+		},
+		QuietHours: v.QuietHours, QuietFrom: v.QuietFrom, QuietTo: v.QuietTo,
+		Shortcut: v.Shortcut, ClaudeBinary: v.ClaudeBinary,
+	}
+}
+
+// SettingsService exposes the preferences to the settings screen.
+type SettingsService struct {
+	garden *garden.Garden
+	shell  *Shell
+	log    *slog.Logger
+}
+
+// Get returns the current settings.
+func (s *SettingsService) Get(ctx context.Context) SettingsView {
+	return toSettingsView(s.garden.Prefs(ctx))
+}
+
+// Defaults returns the settings of a new user.
+func (s *SettingsService) Defaults() SettingsView { return toSettingsView(prefs.Default()) }
+
+// Status tells whether the system lets the settings take effect.
+func (s *SettingsService) Status() SettingsStatus {
+	return SettingsStatus{
+		NotificationsAllowed: s.shell.notifier.allowed(),
+		ShortcutActive:       s.shell.quick.active() != "",
+	}
+}
+
+// Save validates, applies and stores the settings. On error nothing changes.
+func (s *SettingsService) Save(ctx context.Context, v SettingsView) error {
+	p, before := v.prefs(), s.garden.Prefs(ctx)
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if p.ClaudeBinary != "" && p.ClaudeBinary != before.ClaudeBinary {
+		if err := claude.CheckBinary(p.ClaudeBinary); err != nil {
+			return err
+		}
+	}
+	// Only when it changes: a shortcut refused at startup must not prevent
+	// saving the rest.
+	active := s.shell.quick.active()
+	if p.Shortcut != before.Shortcut {
+		if err := s.shell.quick.setShortcut(p.Shortcut); err != nil {
+			s.log.Warn("register shortcut", "shortcut", p.Shortcut, "err", err)
+			return errors.New("this shortcut is not available, another app may be using it")
+		}
+	}
+	if err := s.garden.SavePrefs(ctx, p); err != nil {
+		if err := s.shell.quick.setShortcut(active); err != nil {
+			s.log.Warn("restore shortcut", "err", err)
+		}
+		return err
+	}
+	return nil
+}
+
+// PickClaudeBinary opens the native file picker. It returns "" if cancelled.
+func (s *SettingsService) PickClaudeBinary() (string, error) { return s.shell.pickProgram() }

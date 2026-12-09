@@ -70,10 +70,19 @@ func TestCommandNotFound(t *testing.T) {
 
 func TestBinaryOverride(t *testing.T) {
 	_, bin := fakeClaude(t)
-	l := &Launcher{Shell: "/nonexistent", Binary: bin, BaseEnv: []string{"PATH=/usr/bin"}}
-	got, err := l.Command(Options{SessionID: sid})
-	if err != nil || got.Path != bin {
-		t.Fatalf("%v %v", got, err)
+	dir, found := fakeClaude(t)
+	choice := bin
+	l := &Launcher{Shell: "/nonexistent", Binary: func() string { return choice }, BaseEnv: []string{"PATH=" + dir}}
+	// The choice applies to the next session, without a restart.
+	for _, want := range []string{bin, found} {
+		got, err := l.Command(Options{SessionID: sid})
+		if err != nil || got.Path != want {
+			t.Fatalf("%v %v, want %s", got, err, want)
+		}
+		choice = ""
+	}
+	if CheckBinary(bin) != nil || CheckBinary(dir) == nil || CheckBinary(bin+"x") == nil {
+		t.Error("CheckBinary")
 	}
 }
 

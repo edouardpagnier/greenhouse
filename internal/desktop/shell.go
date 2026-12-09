@@ -17,6 +17,7 @@ import (
 const (
 	EventTopicsChanged = "topics:changed"
 	EventOpenTopic     = "nav:open-topic"
+	EventOpenSettings  = "nav:open-settings"
 )
 
 func init() {
@@ -34,6 +35,7 @@ type Shell struct {
 
 	garden     *garden.Garden
 	notifier   *notifier
+	quick      *quickPlant
 	sessions   *session.Service
 	budChanged chan struct{} // capacity 1: coalesces icon refreshes
 
@@ -89,8 +91,12 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 		e.Cancel()
 	})
 
+	s.quick = newQuickPlant(app)
+
 	menu := application.NewMenu()
 	menu.Add("Open Greenhouse").OnClick(func(*application.Context) { s.ShowMain() })
+	menu.Add("Plant a Topic…").OnClick(func(*application.Context) { s.quick.show() })
+	menu.Add("Settings…").OnClick(func(*application.Context) { s.OpenSettings() })
 	menu.AddSeparator()
 	menu.Add("Quit Greenhouse").OnClick(func(*application.Context) { app.Quit() })
 
@@ -156,6 +162,13 @@ func (s *Shell) OpenTopic(id string) {
 	s.app.Event.Emit(EventOpenTopic, id)
 }
 
+// OpenSettings shows the main window on the settings screen.
+func (s *Shell) OpenSettings() {
+	s.tray.Hide()
+	s.ShowMain()
+	s.app.Event.Emit(EventOpenSettings)
+}
+
 // SetBud switches the menu bar icon between the plain leaf and the leaf
 // with a bud indicator.
 func (s *Shell) SetBud(on bool) {
@@ -173,6 +186,17 @@ func (s *Shell) TopicsChanged() {
 	case s.budChanged <- struct{}{}:
 	default: // a refresh is already due
 	}
+}
+
+func (s *Shell) pickProgram() (string, error) {
+	return s.app.Dialog.OpenFile().
+		CanChooseDirectories(false).
+		CanChooseFiles(true).
+		ShowHiddenFiles(true). // claude usually lives in ~/.local/bin
+		ResolvesAliases(false).
+		SetTitle("Choose the claude program").
+		AttachToWindow(s.main).
+		PromptForSingleSelection()
 }
 
 func (s *Shell) pickFolder() (string, error) {

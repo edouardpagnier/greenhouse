@@ -52,15 +52,15 @@ type Options struct {
 type Launcher struct {
 	// Shell is the user's shell, e.g. /bin/zsh.
 	Shell string
-	// Binary overrides the claude binary (absolute path). Optional.
-	Binary string
+	// Binary returns the claude binary chosen by the user (absolute path), or
+	// "" for the one found by the shell. Optional.
+	Binary func() string
 	// BaseEnv is the environment to start from (usually os.Environ()).
 	BaseEnv []string
 
 	once     sync.Once
 	path     string // resolved binary
 	shellEnv string // PATH from the login shell
-	err      error
 }
 
 // NewLauncher returns a launcher for the current user.
@@ -81,8 +81,14 @@ func (l *Launcher) Command(o Options) (Launch, error) {
 		return Launch{}, errors.New("invalid session id")
 	}
 	l.once.Do(l.resolve)
-	if l.err != nil {
-		return Launch{}, l.err
+	path := l.path
+	if l.Binary != nil {
+		if b := l.Binary(); b != "" {
+			path = b
+		}
+	}
+	if path == "" {
+		return Launch{}, ErrNotFound
 	}
 	args := []string{}
 	if o.Resume {
@@ -93,7 +99,7 @@ func (l *Launcher) Command(o Options) (Launch, error) {
 	if o.SettingsPath != "" {
 		args = append(args, "--settings", o.SettingsPath)
 	}
-	return Launch{Path: l.path, Args: args, Env: l.environ(o.Env)}, nil
+	return Launch{Path: path, Args: args, Env: l.environ(o.Env)}, nil
 }
 
 // inherited variables that describe the parent terminal or a parent Claude
@@ -157,7 +163,7 @@ func (l *Launcher) resolve() {
 			if p != "" {
 				l.shellEnv = p
 			}
-			if l.Binary == "" && filepath.IsAbs(bin) {
+			if filepath.IsAbs(bin) {
 				l.path = bin
 			}
 		}
@@ -165,14 +171,8 @@ func (l *Launcher) resolve() {
 	if l.shellEnv == "" {
 		l.shellEnv = "/usr/bin:/bin:/usr/sbin:/sbin"
 	}
-	if l.Binary != "" {
-		l.path = l.Binary
-	}
 	if l.path == "" {
 		l.path = lookPath("claude", fallbackPath(l.shellEnv))
-	}
-	if l.path == "" {
-		l.err = ErrNotFound
 	}
 }
 
@@ -244,6 +244,15 @@ const (
 	// TranscriptResumable: there is a conversation, continue with --resume.
 	TranscriptResumable
 )
+
+// CheckBinary reports whether path can be run as claude.
+func CheckBinary(path string) error {
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+		return errors.New("there is no program at this path")
+	}
+	return nil
+}
 
 // FindTranscript looks for the session's transcript. Transcripts live under
 // <config>/projects/<encoded cwd>/<id>.jsonl; the id is unique, so any

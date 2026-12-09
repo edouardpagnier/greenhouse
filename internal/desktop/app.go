@@ -106,6 +106,7 @@ func Run(assets fs.FS) error {
 		},
 	}, logger)
 	launcher := claude.NewLauncher()
+	launcher.Binary = func() string { return g.Prefs(ctx).ClaudeBinary }
 	claudeDir := claude.ConfigDir(os.Environ())
 	sessions = session.New(session.Config{
 		Garden:     g,
@@ -119,6 +120,7 @@ func Run(assets fs.FS) error {
 	topics := &TopicService{garden: g, sessions: sessions}
 	terminals := &TerminalService{sessions: sessions}
 	appSvc := &AppService{}
+	settings := &SettingsService{garden: g, log: logger}
 
 	app := application.New(application.Options{
 		Name:        "Greenhouse",
@@ -128,6 +130,7 @@ func Run(assets fs.FS) error {
 			application.NewService(topics),
 			application.NewService(terminals),
 			application.NewService(appSvc),
+			application.NewService(settings),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac: application.MacOptions{
@@ -162,11 +165,17 @@ func Run(assets fs.FS) error {
 	pub.shell = shell
 	topics.shell = shell
 	appSvc.shell = shell
+	settings.shell = shell
 
 	reminders := &remind.Scheduler{Garden: g, Notifier: shell.notifier, Foreground: sessions.Foreground, Log: logger}
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go shell.notifier.start(app.Context())
 		go reminders.Run(app.Context())
+		go func() {
+			if err := shell.quick.setShortcut(g.Prefs(ctx).Shortcut); err != nil {
+				logger.Warn("quick plant shortcut is off", "err", err)
+			}
+		}()
 	})
 
 	logger.Info("greenhouse starting", "data_dir", p.Root)

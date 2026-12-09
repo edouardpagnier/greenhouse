@@ -63,13 +63,19 @@ func (n *notifier) start(ctx context.Context) {
 	n.log.Info("notification permission", "granted", ok, "err", err)
 }
 
+// allowed reports whether macOS shows our notifications. It is checked every
+// time: the user can change it in System Settings.
+func (n *notifier) allowed() bool {
+	if !n.ready.Load() {
+		return false
+	}
+	ok, err := n.svc.CheckNotificationAuthorization()
+	return ok && err == nil
+}
+
 // Send implements remind.Notifier.
 func (n *notifier) Send(m remind.Message) error {
-	if !n.ready.Load() {
-		return remind.ErrUnavailable
-	}
-	// Checked every time: the user can change it in System Settings.
-	if ok, err := n.svc.CheckNotificationAuthorization(); err != nil || !ok {
+	if !n.allowed() {
 		return remind.ErrUnavailable
 	}
 	return n.svc.SendNotificationWithActions(notifications.NotificationOptions{

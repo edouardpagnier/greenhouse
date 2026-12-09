@@ -17,5 +17,11 @@ func (s *AppService) ShowMain() { s.shell.ShowMain() }
 // HideTray hides the menu bar window.
 func (s *AppService) HideTray() { s.shell.tray.Hide() }
 
+// OpenSettings shows the settings screen.
+func (s *AppService) OpenSettings() { s.shell.OpenSettings() }
+
+// HideQuick hides the quick plant window.
+func (s *AppService) HideQuick() { s.shell.quick.window.Hide() }
+
 // Quit exits Greenhouse.
 func (s *AppService) Quit() { s.shell.app.Quit() }
