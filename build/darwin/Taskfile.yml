@@ -126,6 +126,14 @@ tasks:
     cmds:
       - task: create:app:bundle
 
+  package:local:
+    summary: Packages the app, signed with the certificate of this Mac
+    desc: Keeps the macOS permissions from one build to the next, see docs/RELEASING.md.
+    platforms: [darwin]
+    cmds:
+      - task: package
+      - build/darwin/local-signing.sh sign "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app"
+
   package:universal:
     summary: Packages darwin universal binary (arm64 + amd64)
     deps:
