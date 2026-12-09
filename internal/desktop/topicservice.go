@@ -8,12 +8,14 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/session"
 )
 
 // TopicService exposes topic operations to the frontend.
 type TopicService struct {
-	garden *garden.Garden
-	shell  *Shell
+	garden   *garden.Garden
+	sessions *session.Service
+	shell    *Shell
 }
 
 func (s *TopicService) now() time.Time { return s.garden.Clock().Now() }
@@ -57,7 +59,15 @@ func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (Top
 			return TopicView{}, errors.New("folder does not exist")
 		}
 	}
+	before, err := s.garden.Get(ctx, id)
+	if err != nil {
+		return TopicView{}, err
+	}
 	t, err := s.garden.Update(ctx, id, gp)
+	if err == nil && before.ClaudeSessionID != nil && t.ClaudeSessionID == nil {
+		// The folder changed: the running session belongs to the old one.
+		s.sessions.Stop(id)
+	}
 	return toView(t, s.now()), err
 }
 
@@ -80,6 +90,9 @@ func (s *TopicService) Snooze(ctx context.Context, id string, untilMillis int64)
 // Harvest marks the topic as done.
 func (s *TopicService) Harvest(ctx context.Context, id string) (TopicView, error) {
 	t, err := s.garden.Harvest(ctx, id)
+	if err == nil {
+		s.sessions.Stop(id)
+	}
 	return toView(t, s.now()), err
 }
 
@@ -92,7 +105,11 @@ func (s *TopicService) Replant(ctx context.Context, id string) (TopicView, error
 // Purge removes a harvested topic and its scratch folder. The frontend asks
 // for confirmation first.
 func (s *TopicService) Purge(ctx context.Context, id string) error {
-	return s.garden.Purge(ctx, id)
+	if err := s.garden.Purge(ctx, id); err != nil {
+		return err
+	}
+	s.sessions.Forget(id)
+	return nil
 }
 
 // PickFolder opens the native folder picker. It returns "" if cancelled.

@@ -11,14 +11,21 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
+	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/store"
+	"github.com/edouardpagnier/greenhouse/internal/term"
 )
+
+// scrollbackBytes is the output kept per terminal to redraw it.
+const scrollbackBytes = 2 << 20
 
 // BundleID identifies the app (single-instance lock, notifications).
 const BundleID = "io.github.edouardpagnier.greenhouse"
@@ -62,16 +69,41 @@ func Run(assets fs.FS) error {
 
 	pub := &lazyPublisher{}
 	g := garden.New(st, clock.Real{}, p, pub, logger)
-	topics := &TopicService{garden: g}
-	appSvc := &AppService{}
 
 	var shell *Shell
+	terms := term.NewManager(scrollbackBytes, term.Callbacks{
+		Output: func(key string, offset int64, data []byte) {
+			if shell != nil {
+				shell.app.Event.Emit(EventTermData, TermData{TopicID: key, Offset: offset, Data: data})
+			}
+		},
+		Exit: func(key string, code int) {
+			if shell != nil {
+				shell.app.Event.Emit(EventTermExit, TermExit{TopicID: key, Code: code})
+			}
+		},
+	}, logger)
+	launcher := claude.NewLauncher()
+	claudeDir := claude.ConfigDir(os.Environ())
+	sessions := session.New(session.Config{
+		Garden:        g,
+		Terminals:     terms,
+		Launcher:      launcher,
+		SessionExists: func(id string) bool { return claude.SessionExists(claudeDir, id) },
+		Log:           logger,
+	})
+
+	topics := &TopicService{garden: g, sessions: sessions}
+	terminals := &TerminalService{sessions: sessions}
+	appSvc := &AppService{}
+
 	app := application.New(application.Options{
 		Name:        "Greenhouse",
 		Description: "A menu bar greenhouse where your topics grow, with Claude Code built in",
 		Logger:      wailsLogger,
 		Services: []application.Service{
 			application.NewService(topics),
+			application.NewService(terminals),
 			application.NewService(appSvc),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
@@ -81,6 +113,9 @@ func Run(assets fs.FS) error {
 			// hiding the last window would quit the app.
 			ActivationPolicy: application.ActivationPolicyAccessory,
 		},
+		// Hang up every Claude Code session on quit; conversations are
+		// stored by Claude Code and resume on the next open.
+		OnShutdown: func() { terms.StopAll(2 * time.Second) },
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: BundleID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
