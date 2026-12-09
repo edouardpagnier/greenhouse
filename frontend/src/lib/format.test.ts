@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { byUrgency, dueStatus, groupByHorizon, tomorrowMorning, urgency } from './format'
+import { byUrgency, dayAndTime, dueLabel, dueStatus, groupByHorizon, tomorrowMorning, urgency } from './format'
 import type { TopicView } from './api'
 
 const base: TopicView = {
   id: 'x', title: 't', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
   hasSession: false, lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
   status: 'active', harvestedAt: 0, createdAt: 0, updatedAt: 0, bud: false, dormant: false,
+  size: 'sprout', vigor: 1, wilting: false,
 }
 const topic = (p: Partial<TopicView>): TopicView => ({ ...base, ...p })
 
@@ -20,17 +21,26 @@ describe('dueStatus', () => {
   })
 })
 
+describe('dates', () => {
+  it('are in English whatever the system language', () => {
+    expect(dueLabel('2026-01-01', '2026-12-09')).toBe('was due 1 Jan')
+    expect(dayAndTime(new Date(2026, 11, 9, 21, 5).getTime())).toMatch(/^Wed,? 21:05$/)
+  })
+})
+
 describe('urgency', () => {
-  it('orders waiting > done > overdue > rest', () => {
+  it('orders waiting > done > overdue > due today > wilting > rest', () => {
     const today = '2026-12-09'
     const ranks = [
       topic({ claudeState: 'waiting_input' }),
       topic({ claudeState: 'done_unread' }),
       topic({ dueDate: '2026-12-01' }),
+      topic({ dueDate: today }),
+      topic({ wilting: true }),
       topic({}),
     ].map((t) => urgency(t, today))
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
-    expect(new Set(ranks).size).toBe(4)
+    expect(new Set(ranks).size).toBe(6)
   })
 
   it('breaks ties by age', () => {

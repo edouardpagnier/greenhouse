@@ -1,8 +1,8 @@
 <!-- Right-hand panel of the main window: one topic, editable. -->
 <script lang="ts">
   import { TopicService, type TopicPatch, type TopicView } from '../api'
-  import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, tomorrowMorning } from '../format'
-  import Sprout from './Sprout.svelte'
+  import { ago, claudeStateLabel, dayAndTime, dayOf, dueLabel, HORIZONS, tomorrowMorning } from '../format'
+  import Plant from './Plant.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
   import { terminals } from '../terminals.svelte'
 
@@ -103,7 +103,7 @@
 
 <article>
   <header class="drag">
-    <Sprout size={34} bud={topic.bud} dormant={topic.dormant} />
+    <Plant {topic} height={72} pot />
     <div class="heading">
       <input
         class="title no-drag"
@@ -119,7 +119,7 @@
           <span class="chip" class:bud={topic.bud}>{claudeStateLabel(topic.claudeState)}</span>
         {/if}
         {#if topic.dormant}
-          <span class="chip frost">dormant until {new Date(topic.dormantUntil).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+          <span class="chip frost">snoozed until {dayAndTime(topic.dormantUntil)}</span>
         {/if}
         {#if topic.dueDate}<span class="chip">{dueLabel(topic.dueDate)}</span>{/if}
         <span class="faint">planted {dayOf(topic.createdAt)} · tended {ago(topic.lastUserActivityAt)}</span>

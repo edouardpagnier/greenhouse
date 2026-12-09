@@ -16,12 +16,12 @@ Each topic is a plant:
   aside slowly pales and droops. It perks up again as soon as you come back to it.
   It never dies.
 - **A bud** appears when Claude has finished or is waiting for your answer.
-- **Dormant** topics are snoozed on purpose; **harvested** topics go to the
+- **Snoozed** topics rest until the time you chose; **harvested** topics go to the
   **herbarium**.
 
 > Status: early development. The app skeleton (menu bar, local storage, topic
-> lifecycle), the per-topic Claude Code terminal and the buds are in place.
-> Generated plants and reminders come next.
+> lifecycle), the per-topic Claude Code terminal, the buds and the generated
+> plants are in place. Reminders come next.
 
 ## Claude Code sessions
 
@@ -95,6 +95,7 @@ main.go               entry point (subcommands are dispatched before the app sta
 internal/clock        injectable time source
 internal/domain       core types (topic, horizon, Claude state), pure
 internal/garden       topic lifecycle: plant, tend, snooze, harvest, purge
+internal/plant        size (age) and vigor (attention) of a topic's plant, pure
 internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories
 internal/term         pseudo-terminals (creack/pty) with a bounded scrollback

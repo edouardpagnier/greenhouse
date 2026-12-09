@@ -18,6 +18,11 @@
   --frost: #6f8fae;
   --frost-soft: #e1eaf3;
   --focus: #4f8a4b66;
+  --plant-lift: 0%;
+  --wood: #9a8468;
+  --pot: #c98f6b;
+  --pot-rim: #d6a17f;
+  --soil: #7b6753;
   --radius: 10px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
@@ -42,6 +47,11 @@
     --frost: #9db7d1;
     --frost-soft: #2a3440;
     --focus: #8cc47f66;
+    --plant-lift: 10%;
+    --wood: #a08b70;
+    --pot: #a8714f;
+    --pot-rim: #b98362;
+    --soil: #57483a;
   }
 }
 

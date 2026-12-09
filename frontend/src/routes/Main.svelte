@@ -7,6 +7,7 @@
   import { terminals } from '../lib/terminals.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
   import TopicPanel from '../lib/components/TopicPanel.svelte'
+  import GreenhouseView from '../lib/components/GreenhouseView.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
@@ -19,6 +20,12 @@
     selected = id
     // Opening a topic counts as tending it.
     TopicService.Tend(id).catch(() => {})
+  }
+
+  /** Back to the whole greenhouse, with no topic open. */
+  function showGreenhouse() {
+    view = 'greenhouse'
+    selected = null
   }
 
   // The backend needs to know what is on screen: Claude finishing in the
@@ -46,7 +53,7 @@
   <aside>
     <div class="top drag">
       <nav class="no-drag">
-        <button class="ghost" class:active={view === 'greenhouse'} onclick={() => (view = 'greenhouse')}>Greenhouse</button>
+        <button class="ghost" class:active={view === 'greenhouse'} onclick={showGreenhouse}>Greenhouse</button>
         <button class="ghost" class:active={view === 'herbarium'} onclick={() => (view = 'herbarium')}>
           Herbarium {#if topics.herbarium.length}<span class="faint">{topics.herbarium.length}</span>{/if}
         </button>
@@ -66,9 +73,11 @@
       <Herbarium onreplanted={select} />
     {:else if current && current.status === 'active'}
       <TopicPanel topic={current} />
+    {:else if topics.active.length}
+      <GreenhouseView items={topics.active} onselect={select} />
     {:else}
       <div class="placeholder drag">
-        <p class="faint">Pick a plant to tend, or plant a new topic.</p>
+        <p class="faint">Plant a first topic to start your greenhouse.</p>
       </div>
     {/if}
     {#if topics.error}<p class="error">{topics.error}</p>{/if}

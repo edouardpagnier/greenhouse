@@ -1,5 +1,8 @@
 import type { TopicView } from './api'
 
+/** The interface is in English only, whatever the system language. */
+const LOCALE = 'en-GB'
+
 export type Horizon = 'today' | 'week' | 'month' | 'someday'
 
 export const HORIZONS: { id: Horizon; label: string }[] = [
@@ -41,12 +44,17 @@ export function dueLabel(due: string, today = localDay()): string {
 
 export function shortDate(day: string): string {
   const [y, m, d] = day.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  return new Date(y, m - 1, d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })
 }
 
 /** Short local date for a Unix-ms timestamp. */
 export function dayOf(ms: number): string {
   return ms ? shortDate(localDay(new Date(ms))) : ''
+}
+
+/** Short weekday and time for a Unix-ms timestamp. */
+export function dayAndTime(ms: number): string {
+  return new Date(ms).toLocaleString(LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 /** Human "time ago" for a Unix-ms timestamp. */
@@ -76,13 +84,14 @@ export function claudeStateLabel(state: string): string {
 
 /**
  * Urgency rank, lower first: waiting_input > done_unread > overdue >
- * the rest. Wilting joins once vigor is computed (step 4).
+ * due today > wilting > the rest.
  */
 export function urgency(t: TopicView, today = localDay()): number {
   if (t.claudeState === 'waiting_input') return 0
   if (t.claudeState === 'done_unread') return 1
   if (dueStatus(t.dueDate, today) === 'overdue') return 2
   if (dueStatus(t.dueDate, today) === 'today') return 3
+  if (t.wilting) return 4
   return 5
 }
 

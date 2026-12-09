@@ -1,8 +1,9 @@
 <!-- Topics grouped by horizon, most urgent first. -->
 <script lang="ts">
   import type { TopicView } from '../api'
-  import { dueLabel, dueStatus, groupByHorizon } from '../format'
-  import Sprout from './Sprout.svelte'
+  import { groupByHorizon } from '../format'
+  import Plant from './Plant.svelte'
+  import TopicChip from './TopicChip.svelte'
 
   let {
     items,
@@ -21,18 +22,9 @@
       {#each g.topics as t (t.id)}
         <li>
           <button class="row" class:selected={t.id === selected} onclick={() => onselect(t.id)}>
-            <Sprout size={compact ? 18 : 20} bud={t.bud} dormant={t.dormant} />
+            <Plant topic={t} height={compact ? 24 : 28} />
             <span class="title">{t.title}</span>
-            {#if t.claudeState === 'waiting_input'}
-              <span class="chip bud">waiting</span>
-            {:else if t.claudeState === 'done_unread'}
-              <span class="chip bud">done</span>
-            {:else if t.dormant}
-              <span class="chip frost">dormant</span>
-            {:else if t.dueDate}
-              {@const st = dueStatus(t.dueDate)}
-              <span class="chip" class:sun={st === 'overdue' || st === 'today'}>{dueLabel(t.dueDate)}</span>
-            {/if}
+            <TopicChip topic={t} />
           </button>
         </li>
       {/each}

@@ -7,6 +7,9 @@
   // window stays light.
   const loadMain = () => import('./routes/Main.svelte')
 
+  // Internal page to tune the plants, left out of production builds.
+  const loadDemo = import.meta.env.DEV ? () => import('./routes/Demo.svelte') : undefined
+
   // Each native window loads its own route (see internal/desktop/shell.go).
   let route = $state(location.hash.replace(/^#\/?/, ''))
 
@@ -23,6 +26,10 @@
 
 {#if route === 'tray'}
   <Tray />
+{:else if route === 'demo' && loadDemo}
+  {#await loadDemo() then { default: Demo }}
+    <Demo />
+  {/await}
 {:else}
   {#await loadMain() then { default: Main }}
     <Main />

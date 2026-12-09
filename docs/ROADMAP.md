@@ -11,8 +11,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 1 | Skeleton: Wails v3 + Svelte, menu bar icon, windows, SQLite + migrations, topic CRUD, herbarium | **Done** |
 | 2 | Terminal: one PTY per topic + xterm.js, scratch vs chosen folder, `--session-id` / `--resume`, scrollback, resize | **Done** |
 | 3 | Hooks: local server + token, generated `--settings` file, state machine, buds in the UI | **Done** |
-| 4 | Plants: parameterised SVG (size, vigor, seed, bud, dormant), list and greenhouse views, demo page | Next |
-| 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | To do |
+| 4 | Plants: parameterised SVG (size, vigor, seed, bud, snoozed), list and greenhouse views, demo page | **Done** |
+| 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | Next |
 | 6 | Quick plant (global shortcut) and settings screen | To do |
 | 7 | Packaging: `.app`, signing and notarization notes | To do |
 
@@ -30,9 +30,10 @@ Each topic is a plant with its own Claude Code session.
 - **Vigor = recent attention**: time since `last_user_activity_at` relative to
   the horizon's delay. Continuous scale from upright and green to pale, then
   drooping, then dropping leaves. Floor at **0.15**: a plant never dies.
-  Dormant (snoozed) topics do not lose vigor.
+  Snoozed topics do not lose vigor.
 - Size and vigor are computed by pure, tested functions, never stored.
-- UI vocabulary: Plant, Water/Tend, Bud, Wilting, Dormant, Harvest, Herbarium.
+- UI vocabulary: Plant, Water/Tend, Bud, Wilting, Snoozed, Harvest, Herbarium.
+  (The code and the database say `dormant` for snoozed.)
 - Tone: never guilt-inducing. No alarming red, no dead plant.
 
 ## Step 1: skeleton (done)
@@ -52,8 +53,6 @@ What exists:
 
 Left for later steps:
 
-- `Sprout.svelte` is a placeholder plant (step 4).
-- Urgency does not include wilting yet (step 4/5).
 - The bundle is named `greenhouse.app` in lowercase (step 7).
 
 ## Step 2: terminal (done)
@@ -67,8 +66,9 @@ What exists:
 - `internal/claude`: builds the command line. First start
   `claude --session-id <uuid>`, later `claude --resume <uuid>`, always in the
   topic's folder. Resume is chosen only if
-  `<claude config>/projects/*/<uuid>.jsonl` exists, because Claude Code writes
-  the transcript only once the conversation starts.
+  `<claude config>/projects/*/<uuid>.jsonl` holds a message. A session closed
+  before the first prompt may leave a file with only a title: Claude Code then
+  refuses both `--resume` and `--session-id`, so the topic gets a new id.
 - `internal/session`: starts or resumes a topic's session, serialises opens,
   typing tends the topic (debounced, 30 s).
 - UI: one xterm.js instance per topic kept alive across topic switches,
@@ -115,7 +115,7 @@ What exists:
 - States left by a crash are reset at startup; events of a session that
   ended are ignored.
 - UI: bud on the topic and on the menu bar icon, urgency sort
-  `waiting_input` > `done_unread` > overdue > rest.
+  `waiting_input` > `done_unread` > overdue > due today > wilting > rest.
 
 Checked with real Claude Code sessions: hooks from `--settings` add to those
 of a project's settings; permission prompts and Claude's own questions
@@ -129,22 +129,36 @@ Known limits:
 - `disableAllHooks` or a managed `allowManagedHooksOnly` in the user's Claude
   Code settings means no buds.
 
-## Step 4: plants
+## Step 4: plants (done)
 
-- SVG component parameterised by size and vigor, per-topic variation from a
-  seed derived from the id (leaf shape, hue), bud, dormant (cool tint).
-- Pure geometry in `geometry.ts`, tested with vitest; Go `plant` package for
-  size/vigor computations, tested with the fake clock.
-- List view and greenhouse view (grid). Internal demo page showing the full
-  size × vigor grid to tune the rendering.
+What exists:
+
+- `internal/plant` (pure, tested with the fake clock): size from the age,
+  vigor from the time left aside relative to the wilting delay (the topic's
+  own, or today 2 h, week 1 day, month 3 days, someday 2 weeks). Full vigor
+  up to a quarter of the delay, 0.5 at the delay (wilting starts), floor of
+  0.15 at three times the delay. Thresholds are tables at the top of the file.
+- `geometry.ts` (pure, tested with vitest): stems, leaves, fallen leaves and
+  bud from the topic's id, size and vigor. The id sets the leaf shape (4), the
+  hue and the posture. A plant pales first, then droops, then drops a few
+  leaves, never more than half.
+- `Plant.svelte`: potted (greenhouse, topic panel) or as a small icon (lists),
+  where the bud is a plain dot.
+- Greenhouse view: one shelf per horizon, shown when no topic is open; the
+  *Greenhouse* tab goes back to it.
+- Wilting joins the urgency sort, after topics due today. The UI refreshes
+  every minute, since plants change with time alone.
+- Demo page with the full size × vigor grid and both views, left out of
+  production builds: run `wails3 dev` and open
+  `http://127.0.0.1:9245/#/demo` in a browser.
 
 ## Step 5: reminders
 
 - Scheduler ticking every minute (injectable clock).
 - Bud notifications only for `waiting_input`, or `done_unread` unseen for
   more than N minutes (configurable). Clicking opens the topic.
-- Wilting delays by horizon: today 2 h, week 1 day, month 3 days, someday
-  2 weeks (configurable). Visual first; a notification only for `today`
+- Wilting delays by horizon (in `internal/plant`) become configurable. Visual
+  first; a notification only for `today`
   topics or when the due date is past or near.
 - Grouping ("3 plants need you"), snooze from the notification and the plant
   (30 min / 1 h / tomorrow morning / date), focus mode (wilting reminders
@@ -181,6 +195,10 @@ Known limits:
 - **Scratch folders** (`~/Library/Application Support/Greenhouse/scratch/<id>/`)
   are trusted once by the user in Claude Code's own dialog. Greenhouse never
   writes to Claude Code's global configuration to skip it.
+- **Resting** does not cost vigor: a snoozed plant is at full vigor, and the
+  clock restarts when it wakes up. Snoozing or waking a topic tends it.
+- **English only**: dates and what macOS draws (calendar, dialogs) are forced
+  to English (`en-GB`), whatever the system language.
 - **Accepted risk**: the hook token is visible in the environment of the
   session's processes, i.e. to processes of the same user. It only protects
   the local endpoint from other local origins (browsers, other users).

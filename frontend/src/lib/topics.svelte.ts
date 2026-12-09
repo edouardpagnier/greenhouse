@@ -32,7 +32,13 @@ class TopicStore {
   /** Starts listening; returns the unsubscribe function. */
   start(): () => void {
     this.refresh()
-    return Events.On(EVENT_TOPICS_CHANGED, this.refresh)
+    // Plants grow, wilt and wake up with time alone.
+    const timer = setInterval(this.refresh, 60_000)
+    const off = Events.On(EVENT_TOPICS_CHANGED, this.refresh)
+    return () => {
+      clearInterval(timer)
+      off()
+    }
   }
 
   byId(id: string | null): TopicView | undefined {
