@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import Quick from './routes/Quick.svelte'
   import Tray from './routes/Tray.svelte'
+  import { meeting } from './lib/meeting.svelte'
   import { topics } from './lib/topics.svelte'
 
   // The main window (and xterm.js) is loaded on demand: the menu bar
@@ -18,9 +19,11 @@
     const onHash = () => (route = location.hash.replace(/^#\/?/, ''))
     window.addEventListener('hashchange', onHash)
     const stop = topics.start()
+    const stopMeeting = meeting.start()
     return () => {
       window.removeEventListener('hashchange', onHash)
       stop()
+      stopMeeting()
     }
   })
 </script>

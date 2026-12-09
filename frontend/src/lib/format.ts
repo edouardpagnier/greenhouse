@@ -122,3 +122,15 @@ export function tomorrowMorning(now = new Date()): number {
   d.setHours(9, 0, 0, 0)
   return d.getTime()
 }
+
+/** Length of a recording: 1:05, or 1:02:03. */
+export function clockTime(ms: number): string {
+  const s = Math.floor(ms / 1000)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`
+}
+
+/** Day and time of a meeting. */
+export function meetingLabel(ms: number): string {
+  return new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 )
 
@@ -15,6 +16,7 @@ import (
 type TopicService struct {
 	garden   *garden.Garden
 	sessions *session.Service
+	recorder *meeting.Recorder
 	shell    *Shell
 }
 
@@ -97,6 +99,9 @@ func (s *TopicService) Snooze(ctx context.Context, id string, untilMillis int64)
 
 // Harvest marks the topic as done.
 func (s *TopicService) Harvest(ctx context.Context, id string) (TopicView, error) {
+	if s.recorder.RecordingIn(id) {
+		return TopicView{}, errRecording
+	}
 	t, err := s.garden.Harvest(ctx, id)
 	if err == nil {
 		s.sessions.Stop(id)
@@ -110,7 +115,7 @@ func (s *TopicService) Replant(ctx context.Context, id string) (TopicView, error
 	return s.view(ctx, t), err
 }
 
-// Purge removes a harvested topic and its scratch folder. The frontend asks
+// Purge removes a harvested topic, its scratch folder and its recordings. The frontend asks
 // for confirmation first.
 func (s *TopicService) Purge(ctx context.Context, id string) error {
 	if err := s.garden.Purge(ctx, id); err != nil {

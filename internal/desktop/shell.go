@@ -11,6 +11,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 )
 
@@ -40,14 +41,19 @@ type Shell struct {
 	sessions   *session.Service
 	budChanged chan struct{} // capacity 1: coalesces icon refreshes
 
+	recorder         *meeting.Recorder
+	recordingChanged chan struct{} // same
+	stopItem         *application.MenuItem
+
 	foregroundMu sync.Mutex
 	shownTopic   string // topic displayed in the main window, focused or not
 }
 
-func newShell(app *application.App, g *garden.Garden, sessions *session.Service, log *slog.Logger) *Shell {
+func newShell(app *application.App, g *garden.Garden, sessions *session.Service, recorder *meeting.Recorder, log *slog.Logger) *Shell {
 	s := &Shell{
 		app: app, plainIcon: trayIconPNG(false), budIcon: trayIconPNG(true),
 		garden: g, sessions: sessions, budChanged: make(chan struct{}, 1),
+		recorder: recorder, recordingChanged: make(chan struct{}, 1),
 	}
 
 	s.main = app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -106,6 +112,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 	app.Menu.Set(s.appMenu())
 
 	menu := application.NewMenu()
+	s.stopItem = menu.Add("Stop Recording").SetHidden(true).OnClick(func(*application.Context) { go recorder.Stop() })
 	menu.Add("Open Greenhouse").OnClick(func(*application.Context) { s.ShowMain() })
 	menu.Add("Plant a Topic…").OnClick(func(*application.Context) { s.quick.show() })
 	menu.Add("Settings…").OnClick(func(*application.Context) { s.OpenSettings() })
@@ -119,6 +126,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 	s.icon.AttachWindow(s.tray).WindowOffset(5)
 	s.notifier = newNotifier(s, g, log)
 	go s.watchBud()
+	go s.watchRecording()
 	return s
 }
 

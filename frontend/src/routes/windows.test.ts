@@ -2,7 +2,7 @@
 // Opens the real windows with a fake backend.
 import { flushSync, mount, unmount, type Component } from 'svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { GreenhouseInfo, SettingsView, TopicView } from '../lib/api'
+import type { GreenhouseInfo, MeetingInfo, MeetingState, SettingsView, TopicView } from '../lib/api'
 
 const { backend, listeners } = vi.hoisted(() => ({
   listeners: new Map<string, (ev: { data?: unknown }) => void>(),
@@ -11,16 +11,17 @@ const { backend, listeners } = vi.hoisted(() => ({
       Active: vi.fn(), Herbarium: vi.fn(async () => []), Tend: vi.fn(async () => {}),
       Plant: vi.fn(async () => ({ id: 'new' })),
     },
-    AppService: { ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
+    AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
     GreenhouseService: {
       List: vi.fn(), Choose: vi.fn(), Save: vi.fn(), Add: vi.fn(), Order: vi.fn(), Remove: vi.fn(), RemoveWithTopics: vi.fn(),
     },
+    MeetingService: { State: vi.fn(), List: vi.fn(), Start: vi.fn(), Stop: vi.fn(async () => {}), Delete: vi.fn(async () => {}), Reveal: vi.fn(async () => {}) },
     SettingsService: { Get: vi.fn(), Status: vi.fn(), Save: vi.fn(), Defaults: vi.fn(), SetOpenAtLogin: vi.fn() },
   },
 }))
 vi.mock('../lib/api', () => ({
   ...backend,
-  EVENT_TOPICS_CHANGED: 'topics', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
+  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
 }))
 vi.mock('@wailsio/runtime', () => ({
   Events: {
@@ -37,6 +38,8 @@ vi.mock('../lib/terminals.svelte', () => {
 
 import Main from './Main.svelte'
 import Quick from './Quick.svelte'
+import Tray from './Tray.svelte'
+import { meeting } from '../lib/meeting.svelte'
 import { topics } from '../lib/topics.svelte'
 
 const topic: TopicView = {
@@ -58,12 +61,21 @@ const home = greenhouse('g1', 'Home', 'leaf')
 const work = greenhouse('g2', 'Work', 'frost')
 let houses: { items: GreenhouseInfo[]; current: string; plantIn: string }
 
+const idle: MeetingState = {
+  recording: false, id: '', topicId: '', topicTitle: '', mode: '', elapsedMs: 0, micLevel: 0, systemLevel: 0,
+  micSilent: false, systemSilent: false, failed: '', callSupported: true,
+}
+const live: MeetingState = { ...idle, recording: true, id: 'm1', topicId: 'a', topicTitle: 'Fix the DNS', mode: 'call', elapsedMs: 65_000, micLevel: 0.1 }
+
 let saved: SettingsView
 let app: Record<string, unknown> | undefined
 let stop = () => {}
 
 async function open(component: Component) {
-  stop = topics.start()
+  meeting.state = undefined
+  meeting.error = ''
+  const stops = [topics.start(), meeting.start()]
+  stop = () => stops.forEach((f) => f())
   app = mount(component, { target: document.body })
   await settle()
 }
@@ -106,6 +118,9 @@ beforeEach(() => {
     houses.items = houses.items.map((o) => (o.id === g.id ? g : o))
   })
   backend.TopicService.Active.mockResolvedValue([topic])
+  backend.MeetingService.State.mockResolvedValue(idle)
+  backend.MeetingService.List.mockResolvedValue([])
+  backend.MeetingService.Start.mockResolvedValue('a')
   backend.SettingsService.Get.mockImplementation(async () => ({ ...saved }))
   backend.SettingsService.Status.mockResolvedValue({ notificationsAllowed: true, shortcutActive: true, openAtLogin: false })
   backend.SettingsService.Defaults.mockResolvedValue({ ...defaults })
@@ -350,4 +365,68 @@ it('always shows the greenhouse of a topic, and moves it', async () => {
   select().dispatchEvent(new Event('change', { bubbles: true }))
   await settle()
   expect(update).toHaveBeenCalledWith('a', { greenhouseId: 'g2' })
+})
+
+it('records a meeting in a topic, after the reminder', async () => {
+  await open(Main)
+  listeners.get('open')!({ data: 'a' })
+  await settle()
+  await click('Record a meeting…')
+  expect(document.body.textContent).toContain('make sure they agree')
+  expect(backend.MeetingService.Start).not.toHaveBeenCalled()
+  backend.MeetingService.Start.mockRejectedValueOnce(new Error('Greenhouse may not use the microphone'))
+  await click('Record a video call')
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('may not use the microphone')
+
+  const m: MeetingInfo = { id: 'm1', mode: 'call', recording: true, startedAt: 1, durationMs: 0 }
+  backend.MeetingService.List.mockResolvedValue([m])
+  await click('Record a video call')
+  expect(backend.MeetingService.Start).toHaveBeenLastCalledWith('a', 'call')
+  listeners.get('meeting')!({ data: live })
+  await settle()
+  const bar = () => document.querySelector('[aria-label="Recording"]')
+  expect(bar()!.textContent).toContain('1:05')
+  expect((find('Record a meeting…') as HTMLButtonElement).disabled).toBe(true)
+  await click('Greenhouse') // still visible away from the topic
+  expect(bar()).not.toBeNull()
+  listeners.get('meeting')!({ data: { ...live, systemSilent: true } })
+  await settle()
+  expect(bar()!.textContent).toContain('Nothing heard from the Mac')
+  await click('Stop')
+  expect(backend.MeetingService.Stop).toHaveBeenCalled()
+  listeners.get('meeting')!({ data: { ...idle, failed: 'The recording stopped: disk full' } })
+  await settle()
+  expect(bar()).toBeNull()
+  expect(document.body.textContent).toContain('disk full')
+})
+
+it('lists the meetings of a topic and confirms before deleting', async () => {
+  const m: MeetingInfo = { id: 'm1', mode: 'room', recording: false, startedAt: 1, durationMs: 3_723_000 }
+  backend.MeetingService.List.mockResolvedValue([m])
+  await open(Main)
+  listeners.get('open')!({ data: 'a' })
+  await settle()
+  await click('▸ Meetings 1')
+  expect(document.body.textContent).toContain('1:02:03 · room')
+  await click('Show audio files')
+  expect(backend.MeetingService.Reveal).toHaveBeenCalledWith('m1')
+  await click('Delete…')
+  expect(backend.MeetingService.Delete).not.toHaveBeenCalled()
+  backend.MeetingService.List.mockResolvedValue([])
+  await click('Delete')
+  expect(backend.MeetingService.Delete).toHaveBeenCalledWith('m1')
+  expect(find('▾ Meetings 1')).toBeUndefined()
+})
+
+it('records from the menu bar without a topic', async () => {
+  backend.MeetingService.State.mockResolvedValue({ ...idle, callSupported: false })
+  await open(Tray)
+  await click('Record a meeting…')
+  expect(find('Record a video call')).toBeUndefined() // old macOS
+  await click('Record the room')
+  expect(backend.MeetingService.Start).toHaveBeenCalledWith('', 'room')
+  listeners.get('meeting')!({ data: live })
+  await settle()
+  await click('Fix the DNS')
+  expect(backend.AppService.OpenTopic).toHaveBeenCalledWith('a')
 })

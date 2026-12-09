@@ -7,6 +7,7 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/prefs"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 )
@@ -69,6 +70,7 @@ func (v GreenhouseInfo) schedule() *domain.Schedule {
 type GreenhouseService struct {
 	garden   *garden.Garden
 	sessions *session.Service
+	recorder *meeting.Recorder
 }
 
 // List returns the greenhouses in the user's order.
@@ -113,7 +115,8 @@ func (s *GreenhouseService) Remove(ctx context.Context, id, moveTo string) error
 	return s.garden.RemoveGreenhouse(ctx, id, moveTo)
 }
 
-// RemoveWithTopics deletes a greenhouse, its topics and their scratch folders.
+// RemoveWithTopics deletes a greenhouse, its topics, their scratch folders
+// and recordings.
 // count is how many topics the user agreed to delete.
 func (s *GreenhouseService) RemoveWithTopics(ctx context.Context, id string, count int) error {
 	ts, err := s.garden.TopicsIn(ctx, id)
@@ -129,6 +132,11 @@ func (s *GreenhouseService) RemoveWithTopics(ctx context.Context, id string, cou
 	}
 	if len(hs) == 1 {
 		return errors.New("the last greenhouse cannot be deleted")
+	}
+	for _, t := range ts {
+		if s.recorder.RecordingIn(t.ID) {
+			return errors.New("a meeting is being recorded in this greenhouse, stop it first")
+		}
 	}
 	for _, t := range ts {
 		s.sessions.Forget(t.ID)

@@ -22,7 +22,9 @@
         <key>NSHighResolutionCapable</key>
             <string>true</string>
         <key>NSMicrophoneUsageDescription</key>
-            <string>Claude Code uses the microphone for voice dictation (/voice) in your sessions.</string>
+            <string>Greenhouse records the meetings you choose to record, and Claude Code uses the microphone for voice dictation (/voice).</string>
+        <key>NSAudioCaptureUsageDescription</key>
+            <string>Greenhouse records the other participants of the video calls you choose to record.</string>
         <key>NSHumanReadableCopyright</key>
             <string>© 2026 Edouard Pagnier</string>
     </dict>

@@ -48,7 +48,7 @@
           </div>
           {#if confirming === t.id}
             <span class="muted confirm">
-              Remove for good{t.folder ? '' : ' and delete its scratch folder'}?
+              Remove for good, with its recordings{t.folder ? '' : ' and scratch folder'}?
             </span>
             <button onclick={() => purge(t.id)}>Remove</button>
             <button class="ghost" onclick={() => (confirming = null)}>Keep</button>

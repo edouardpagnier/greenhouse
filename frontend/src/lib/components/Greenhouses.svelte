@@ -112,7 +112,7 @@
               </label>
               {#if fate === 'delete'}
                 <p>
-                  This cannot be undone. It includes the herbarium, notes and scratch folders, and stops open Claude
+                  This cannot be undone. It includes the herbarium, notes, recordings and scratch folders, and stops open Claude
                   sessions. Folders you chose yourself are kept.
                 </p>
               {/if}

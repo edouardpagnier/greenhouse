@@ -16,11 +16,13 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/edouardpagnier/greenhouse/internal/capture"
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/hooks"
+	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
 	"github.com/edouardpagnier/greenhouse/internal/remind"
 	"github.com/edouardpagnier/greenhouse/internal/session"
@@ -117,7 +119,17 @@ func Run(assets fs.FS) error {
 		Log:        logger,
 	})
 
-	topics := &TopicService{garden: g, sessions: sessions}
+	recorder := &meeting.Recorder{
+		Garden: g, Store: st, Paths: p, Clock: clock.Real{}, Audio: capture.Audio{}, Log: logger,
+		Changed: func() {
+			if shell != nil {
+				shell.RecordingChanged()
+			}
+		},
+	}
+
+	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder}
+	meetings := &MeetingService{garden: g, recorder: recorder}
 	terminals := &TerminalService{sessions: sessions}
 	appSvc := &AppService{}
 	settings := &SettingsService{garden: g, log: logger}
@@ -132,7 +144,8 @@ func Run(assets fs.FS) error {
 			application.NewService(terminals),
 			application.NewService(appSvc),
 			application.NewService(settings),
-			application.NewService(&GreenhouseService{garden: g, sessions: sessions}),
+			application.NewService(&GreenhouseService{garden: g, sessions: sessions, recorder: recorder}),
+			application.NewService(meetings),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac: application.MacOptions{
@@ -142,10 +155,13 @@ func Run(assets fs.FS) error {
 			// otherwise hiding the last window would quit the app.
 			ActivationPolicy: application.ActivationPolicyRegular,
 		},
-		// Hang up every Claude Code session on quit; conversations are
+		// Save the recording, then hang up every Claude Code session on quit; conversations are
 		// stored by Claude Code and resume on the next open.
-		OnShutdown: func() { terms.StopAll(2 * time.Second) },
-		ShouldQuit: func() bool { return confirmQuit(terms.RunningCount()) },
+		OnShutdown: func() {
+			recorder.Close()
+			terms.StopAll(2 * time.Second)
+		},
+		ShouldQuit: func() bool { return confirmQuit(terms.RunningCount(), recorder.State().Recording) },
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: BundleID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
@@ -165,9 +181,14 @@ func Run(assets fs.FS) error {
 		return fmt.Errorf("reset claude states: %w", err)
 	}
 
-	shell = newShell(app, g, sessions, logger)
+	if err := recorder.Recover(ctx); err != nil {
+		logger.Error("recover meetings", "err", err)
+	}
+
+	shell = newShell(app, g, sessions, recorder, logger)
 	pub.shell = shell
 	topics.shell = shell
+	meetings.shell = shell
 	appSvc.shell = shell
 	settings.shell = shell
 

@@ -2,6 +2,7 @@
 <script lang="ts">
   import { TopicService, type TopicPatch, type TopicView } from '../api'
   import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, snoozeLabel, toDateTimeInput, tomorrowMorning } from '../format'
+  import Meetings from './Meetings.svelte'
   import Plant from './Plant.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
   import { topics } from '../topics.svelte'
@@ -197,6 +198,7 @@
   </section>
 
   {#if topic.status === 'active'}
+    <Meetings {topic} />
     <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} />
   {/if}
 

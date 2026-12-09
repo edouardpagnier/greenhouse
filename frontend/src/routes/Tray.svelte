@@ -4,6 +4,9 @@
   import { topics } from '../lib/topics.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
   import GreenhouseSwitcher from '../lib/components/GreenhouseSwitcher.svelte'
+  import RecordingBar from '../lib/components/RecordingBar.svelte'
+  import RecordMeeting from '../lib/components/RecordMeeting.svelte'
+  import { meeting } from '../lib/meeting.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
   let buds = $derived(topics.active.filter((t) => t.bud).length)
@@ -22,6 +25,10 @@
       <p class="faint empty">Nothing growing yet.</p>
     {/if}
     <TopicList items={topics.visible} compact onselect={(id) => AppService.OpenTopic(id)} />
+  </div>
+  <div class="meeting">
+    <RecordingBar onopen={(id) => AppService.OpenTopic(id)} />
+    {#if !meeting.state?.recording}<RecordMeeting />{/if}
   </div>
   <footer>
     <button class="ghost faint" onclick={() => AppService.OpenSettings()}>Settings</button>
@@ -45,5 +52,6 @@
   .plant-box { padding: 4px 12px 10px; }
   .list { flex: 1; overflow: auto; padding: 0 4px; }
   .empty { padding: 0 12px; }
+  .meeting { padding: 4px 8px; border-top: 1px solid var(--line); }
   footer { display: flex; justify-content: space-between; padding: 4px 8px; border-top: 1px solid var(--line); }
 </style>

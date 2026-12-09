@@ -84,6 +84,19 @@ func (n *notifier) Send(m remind.Message) error {
 	})
 }
 
+// recordingFailed tells at once: the user believes the meeting is recorded.
+func (n *notifier) recordingFailed(text string) {
+	if !n.allowed() {
+		return
+	}
+	err := n.svc.SendNotification(notifications.NotificationOptions{
+		ID: "recording-failed", Title: "Meeting no longer recorded", Body: text,
+	})
+	if err != nil {
+		n.log.Warn("notify about the recording", "err", err)
+	}
+}
+
 // clear withdraws the notification about a topic the user is now looking at.
 func (n *notifier) clear(topicID string) {
 	if n.ready.Load() {

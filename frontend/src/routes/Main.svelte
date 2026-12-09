@@ -11,6 +11,7 @@
   import Greenhouses from '../lib/components/Greenhouses.svelte'
   import GreenhouseSwitcher from '../lib/components/GreenhouseSwitcher.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
+  import RecordingBar from '../lib/components/RecordingBar.svelte'
   import Settings from '../lib/components/Settings.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
@@ -83,6 +84,7 @@
       {/if}
       <TopicList items={topics.visible} {selected} onselect={select} />
     </div>
+    <div class="recording"><RecordingBar onopen={select} /></div>
     <footer>
       <button class="ghost" class:active={view === 'settings'} onclick={() => (view = 'settings')}>Settings</button>
     </footer>
@@ -119,6 +121,8 @@
   }
   .top { height: 52px; display: flex; align-items: flex-end; padding: 0 10px 6px 80px; }
   nav { display: flex; gap: 2px; }
+  .recording { padding: 0 10px 8px; }
+  .recording:empty { display: none; }
   footer { padding: 6px 10px; border-top: 1px solid var(--line); }
   nav button, footer button { padding: 3px 8px; color: var(--text-soft); }
   nav button.active, footer button.active { color: var(--text); background: var(--bg-elev); border-color: var(--line); }

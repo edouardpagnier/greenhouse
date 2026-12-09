@@ -2,12 +2,15 @@
 export {
   AppService,
   GreenhouseService,
+  MeetingService,
   SettingsService,
   TerminalService,
   TopicService,
 } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/desktop'
 export type {
   GreenhouseInfo,
+  MeetingInfo,
+  MeetingState,
   SettingsStatus,
   SettingsView,
   TermState,
@@ -17,6 +20,7 @@ export type {
 
 // Event names, mirrored from internal/desktop.
 export const EVENT_TOPICS_CHANGED = 'topics:changed'
+export const EVENT_MEETING_STATE = 'meeting:state'
 export const EVENT_OPEN_TOPIC = 'nav:open-topic'
 export const EVENT_OPEN_SETTINGS = 'nav:open-settings'
 export const EVENT_QUICK_SHOWN = 'quick:shown'
