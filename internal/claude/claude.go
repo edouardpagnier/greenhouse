@@ -1,0 +1,243 @@
+// Package claude knows how to launch Claude Code for a topic: which binary,
+// which arguments, which environment, and whether a session already exists.
+package claude
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+)
+
+// Environment variables passed to Claude Code (and so to its hooks).
+const (
+	EnvTopicID = "GREENHOUSE_TOPIC_ID"
+	EnvPort    = "GREENHOUSE_PORT"
+	EnvToken   = "GREENHOUSE_TOKEN"
+)
+
+// Launch describes one Claude Code process.
+type Launch struct {
+	Path string
+	Args []string
+	Env  []string
+}
+
+// Options for a launch.
+type Options struct {
+	SessionID string
+	// Resume continues an existing session instead of creating it.
+	Resume bool
+	// SettingsPath is an extra settings file (hooks), passed with
+	// --settings. Claude Code does not remember it across resumes, so it
+	// must be passed every time.
+	SettingsPath string
+	// Extra environment variables (KEY=value).
+	Env []string
+}
+
+// Launcher resolves the claude binary and the user's PATH once, from their
+// login shell: apps started from Finder get a minimal PATH, while Claude
+// Code and the tools it runs (git, node…) are usually set up in the shell
+// profile.
+type Launcher struct {
+	// Shell is the user's shell, e.g. /bin/zsh.
+	Shell string
+	// Binary overrides the claude binary (absolute path). Optional.
+	Binary string
+	// BaseEnv is the environment to start from (usually os.Environ()).
+	BaseEnv []string
+
+	once     sync.Once
+	path     string // resolved binary
+	shellEnv string // PATH from the login shell
+	err      error
+}
+
+// NewLauncher returns a launcher for the current user.
+func NewLauncher() *Launcher {
+	sh := os.Getenv("SHELL")
+	if sh == "" {
+		sh = "/bin/zsh"
+	}
+	return &Launcher{Shell: sh, BaseEnv: os.Environ()}
+}
+
+// ErrNotFound means the claude binary could not be found.
+var ErrNotFound = errors.New("claude Code was not found: install it, or make sure `claude` is on your shell's PATH")
+
+// Command builds the launch for one session.
+func (l *Launcher) Command(o Options) (Launch, error) {
+	if !domain.IsID(o.SessionID) {
+		return Launch{}, errors.New("invalid session id")
+	}
+	l.once.Do(l.resolve)
+	if l.err != nil {
+		return Launch{}, l.err
+	}
+	args := []string{}
+	if o.Resume {
+		args = append(args, "--resume", o.SessionID)
+	} else {
+		args = append(args, "--session-id", o.SessionID)
+	}
+	if o.SettingsPath != "" {
+		args = append(args, "--settings", o.SettingsPath)
+	}
+	return Launch{Path: l.path, Args: args, Env: l.environ(o.Env)}, nil
+}
+
+// inherited variables that describe the parent terminal or a parent Claude
+// Code session, not the one we start.
+var dropPrefixes = []string{
+	"TERM=", "TERM_PROGRAM=", "TERM_PROGRAM_VERSION=", "TERM_SESSION_ID=", "COLORTERM=",
+	"ITERM_", "LC_TERMINAL", "VSCODE_",
+	"CLAUDECODE=", "CLAUDE_PID=", "CLAUDE_CODE_ENTRYPOINT=", "CLAUDE_CODE_EXECPATH=",
+	"CLAUDE_CODE_SESSION_", "CLAUDE_CODE_CHILD_", "CLAUDE_CODE_MESSAGING_", "CLAUDE_CODE_STARTER_",
+	"GREENHOUSE_",
+}
+
+func (l *Launcher) environ(extra []string) []string {
+	env := make([]string, 0, len(l.BaseEnv)+len(extra)+4)
+	hasLang := false
+	for _, kv := range l.BaseEnv {
+		if hasAnyPrefix(kv, dropPrefixes) || strings.HasPrefix(kv, "PATH=") {
+			continue
+		}
+		if strings.HasPrefix(kv, "LANG=") && len(kv) > len("LANG=") {
+			hasLang = true
+		}
+		env = append(env, kv)
+	}
+	env = append(env, "PATH="+l.shellEnv, "TERM=xterm-256color", "COLORTERM=truecolor")
+	if !hasLang {
+		env = append(env, "LANG=en_US.UTF-8")
+	}
+	return append(env, extra...)
+}
+
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+const (
+	beginMark = "__GREENHOUSE_BEGIN__"
+	endMark   = "__GREENHOUSE_END__"
+)
+
+// resolve asks the login shell for PATH and the claude binary. An
+// interactive shell is used because tools are often added to PATH in rc
+// files (e.g. ~/.zshrc); stdin is closed and a timeout bounds slow or
+// chatty profiles. Markers isolate our output from whatever they print.
+func (l *Launcher) resolve() {
+	basePath := envValue(l.BaseEnv, "PATH")
+	l.shellEnv = basePath
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	script := `printf '%s\n%s\n%s\n%s\n' "` + beginMark + `" "$PATH" "$(command -v claude)" "` + endMark + `"`
+	cmd := exec.CommandContext(ctx, l.Shell, "-l", "-i", "-c", script)
+	cmd.Env = l.BaseEnv
+	cmd.Stdin = nil
+	if out, err := cmd.Output(); err == nil || len(out) > 0 {
+		if p, bin, ok := parseShellOutput(out); ok {
+			if p != "" {
+				l.shellEnv = p
+			}
+			if l.Binary == "" && filepath.IsAbs(bin) {
+				l.path = bin
+			}
+		}
+	}
+	if l.shellEnv == "" {
+		l.shellEnv = "/usr/bin:/bin:/usr/sbin:/sbin"
+	}
+	if l.Binary != "" {
+		l.path = l.Binary
+	}
+	if l.path == "" {
+		l.path = lookPath("claude", fallbackPath(l.shellEnv))
+	}
+	if l.path == "" {
+		l.err = ErrNotFound
+	}
+}
+
+func parseShellOutput(out []byte) (path, bin string, ok bool) {
+	i := bytes.LastIndex(out, []byte(beginMark+"\n"))
+	if i < 0 {
+		return "", "", false
+	}
+	lines := strings.Split(string(out[i+len(beginMark)+1:]), "\n")
+	if len(lines) < 3 || lines[2] != endMark {
+		return "", "", false
+	}
+	return lines[0], lines[1], true
+}
+
+// fallbackPath adds the usual install locations of Claude Code.
+func fallbackPath(p string) string {
+	home, _ := os.UserHomeDir()
+	extra := []string{"/opt/homebrew/bin", "/usr/local/bin"}
+	if home != "" {
+		extra = append([]string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".claude", "local")}, extra...)
+	}
+	return p + string(os.PathListSeparator) + strings.Join(extra, string(os.PathListSeparator))
+}
+
+func lookPath(name, pathList string) string {
+	for _, dir := range filepath.SplitList(pathList) {
+		if dir == "" || !filepath.IsAbs(dir) {
+			continue
+		}
+		p := filepath.Join(dir, name)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			return p
+		}
+	}
+	return ""
+}
+
+func envValue(env []string, key string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], key+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// ConfigDir is Claude Code's configuration directory: $CLAUDE_CONFIG_DIR,
+// or ~/.claude. Greenhouse only reads from it.
+func ConfigDir(env []string) string {
+	if d := envValue(env, "CLAUDE_CONFIG_DIR"); d != "" {
+		return d
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".claude")
+}
+
+// SessionExists reports whether Claude Code has stored a transcript for the
+// session. Claude Code only writes it once the conversation starts, so a
+// session that was opened and left empty cannot be resumed and must be
+// created again with --session-id. Sessions live under
+// <config>/projects/<encoded cwd>/<id>.jsonl; the id is unique, so any
+// project directory will do.
+func SessionExists(configDir, sessionID string) bool {
+	if !domain.IsID(sessionID) { // also keeps glob metacharacters out
+		return false
+	}
+	matches, _ := filepath.Glob(filepath.Join(configDir, "projects", "*", sessionID+".jsonl"))
+	return len(matches) > 0
+}
