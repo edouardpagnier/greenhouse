@@ -16,8 +16,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 6 | Quick plant (global shortcut) and settings screen | **Done** |
 | 7 | Packaging: `.app`, signing and notarization notes | **Done** |
 | 8 | Daily use: open at login, confirmation before quitting, interrupted sessions, CI | **Done** |
-| 9 | Several greenhouses | Next |
-| 10 | Meetings: recording | To do |
+| 9 | Several greenhouses | **Done** |
+| 10 | Meetings: recording | Next |
 | 11 | Meetings: local transcription | To do |
 | 12 | Meetings: minutes by Claude | To do |
 
@@ -245,16 +245,28 @@ Known limit: without the title (`CLAUDE_CODE_DISABLE_TERMINAL_TITLE`, or if a
 later Claude Code changes its mark), an interrupted topic stays `running`
 until the next prompt, as before.
 
-## Step 9: several greenhouses
+## Step 9: several greenhouses (done)
 
-- Create, rename, colour, reorder and delete greenhouses (work, personal…).
-  Deleting one never deletes its topics: they move to another.
-- A topic is in exactly one greenhouse and can move. The migration puts
-  existing topics in a first one.
-- Switcher in the main and menu bar windows: one greenhouse, or all.
-- Quick plant uses the last greenhouse chosen, changeable from the keyboard.
-- Reminders and quiet hours by greenhouse, days of the week included; by
-  default those of the app.
+What exists:
+
+- Table `greenhouses` (name, colour, position, schedule) and
+  `topics.greenhouse_id`. The migration puts existing topics in a first
+  greenhouse. The foreign key prevents deleting one that still has topics.
+- `garden/greenhouses.go`: add, edit, sort, remove. Removing moves every
+  topic, harvested ones included, to another greenhouse, in one transaction;
+  or, if the user chooses so, deletes them with their scratch folders, never
+  the folders they chose. One greenhouse always remains.
+- Switcher in the main and menu bar windows: one greenhouse, or all, where a
+  dot gives each topic's greenhouse. It also filters the herbarium, and marks
+  the greenhouses where Claude has something for the user.
+- New topics go to the greenhouse on screen. Otherwise, as in quick plant, to
+  the last one chosen, changed with the up and down arrows.
+- Opening a topic of another greenhouse (from a reminder) switches to it.
+- Reminders: the app's settings, or the greenhouse's own days and quiet hours
+  (`domain.Schedule`). The switch of the app settings turns everything off.
+  What falls outside the schedule is postponed, as with quiet hours.
+
+The menu bar icon shows buds of every greenhouse, whatever the schedule.
 
 ## Steps 10 to 12: meetings
 

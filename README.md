@@ -50,11 +50,17 @@ tells the app when Claude starts working, finishes or needs an answer. Only
 the kind of event is sent, never your prompts or Claude's answers. If your
 Claude Code settings disable hooks, sessions still work, without buds.
 
+## Greenhouses
+
+Sort your topics into several greenhouses (work, personal…), and show one or
+all of them. Each can have its own days and hours for reminders.
+
 ## Quick plant
 
 Press ⌥⇧Space in any app, type a title, press Enter: the topic is planted for
-today and you are back to what you were doing. The shortcut can be changed in
-the settings.
+today and you are back to what you were doing. With several
+greenhouses, the up and down arrows choose where. The shortcut can be changed
+in the settings.
 
 ## Reminders
 
