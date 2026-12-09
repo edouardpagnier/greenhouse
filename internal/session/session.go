@@ -12,6 +12,7 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/term"
 )
@@ -33,7 +34,7 @@ type Launcher interface {
 }
 
 // Hooks provides what a session needs to report its state back to
-// Greenhouse (step 3). Nil means no hooks.
+// Greenhouse (see hooks.Injector). Nil means no hooks.
 type Hooks interface {
 	// Settings returns the path of the --settings file and the extra
 	// environment variables for a topic's session.
@@ -65,6 +66,13 @@ type Service struct {
 
 	tendMu   sync.Mutex
 	lastTend map[string]time.Time
+
+	// stateMu makes "is it in the foreground?" and the resulting transition
+	// one step: otherwise a topic focused just as Claude finishes could keep
+	// an unread bud under the user's eyes.
+	stateMu    sync.Mutex
+	foreground string          // topic the user is looking at, or ""
+	waiting    map[string]bool // topics in waiting_input, so typing stays cheap
 }
 
 // New returns a Service.
@@ -81,7 +89,7 @@ func New(cfg Config) *Service {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Service{cfg: cfg, lastTend: map[string]time.Time{}}
+	return &Service{cfg: cfg, lastTend: map[string]time.Time{}, waiting: map[string]bool{}}
 }
 
 // Open makes sure the topic's Claude Code session runs, starting it (or
@@ -141,13 +149,68 @@ func (s *Service) Snapshot(topicID string) term.Snapshot {
 	return s.cfg.Terminals.Snapshot(topicID)
 }
 
-// Input forwards keystrokes to the topic's terminal. Typing tends the topic.
+// Input forwards keystrokes to the topic's terminal. Typing tends the topic
+// and answers a waiting Claude; what the terminal emulator sends by itself
+// does not count.
 func (s *Service) Input(ctx context.Context, topicID string, data []byte) error {
 	if err := s.cfg.Terminals.Write(topicID, data); err != nil {
 		return err
 	}
+	if !isTyping(data) {
+		return nil
+	}
 	s.tend(ctx, topicID, false)
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if s.waiting[topicID] {
+		s.apply(ctx, topicID, domain.InputTyping)
+	}
 	return nil
+}
+
+// HookEvent applies what a session's hooks report.
+func (s *Service) HookEvent(ctx context.Context, topicID string, in domain.ClaudeInput) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if !s.cfg.Terminals.Running(topicID) {
+		return // a late event of a session that ended
+	}
+	s.apply(ctx, topicID, in)
+}
+
+// Exited records that the topic's process ended.
+func (s *Service) Exited(ctx context.Context, topicID string) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	s.apply(ctx, topicID, domain.InputExit)
+}
+
+// SetForeground tells which topic the user is looking at ("" for none).
+// Looking at a topic reads what Claude finished there.
+func (s *Service) SetForeground(ctx context.Context, topicID string) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if s.foreground == topicID {
+		return
+	}
+	s.foreground = topicID
+	if topicID != "" {
+		s.apply(ctx, topicID, domain.InputFocus)
+	}
+}
+
+// apply feeds the topic's state machine. s.stateMu must be held.
+func (s *Service) apply(ctx context.Context, topicID string, in domain.ClaudeInput) {
+	state, err := s.cfg.Garden.ClaudeInput(context.WithoutCancel(ctx), topicID, in, s.foreground == topicID)
+	if err != nil {
+		s.cfg.Log.Warn("update claude state", "topic", topicID, "input", string(in), "err", err)
+		return
+	}
+	if state == domain.ClaudeWaitingInput {
+		s.waiting[topicID] = true
+	} else {
+		delete(s.waiting, topicID)
+	}
 }
 
 // Resize sets the terminal size.

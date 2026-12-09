@@ -10,6 +10,7 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
 	"github.com/edouardpagnier/greenhouse/internal/store"
@@ -204,5 +205,91 @@ func TestTypingTendsWithDebounce(t *testing.T) {
 	}
 	if string(f.terms.written) != "abc" {
 		t.Fatalf("written %q", f.terms.written)
+	}
+}
+
+func (f *fixture) state(t *testing.T, id string) domain.ClaudeState {
+	t.Helper()
+	got, err := f.g.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.ClaudeState
+}
+
+func TestBudFollowsForeground(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a, _ := f.g.Plant(ctx, "A", "")
+	b, _ := f.g.Plant(ctx, "B", "")
+	f.svc.Open(ctx, a.ID, 80, 24)
+	f.svc.Open(ctx, b.ID, 80, 24)
+	f.svc.SetForeground(ctx, a.ID)
+	for _, id := range []string{a.ID, b.ID} {
+		f.svc.HookEvent(ctx, id, domain.InputPrompt)
+		f.svc.HookEvent(ctx, id, domain.InputStop)
+	}
+	if got := f.state(t, a.ID); got != domain.ClaudeIdle {
+		t.Errorf("foreground topic is %s", got)
+	}
+	if got := f.state(t, b.ID); got != domain.ClaudeDoneUnread {
+		t.Errorf("background topic is %s", got)
+	}
+	f.svc.SetForeground(ctx, b.ID)
+	if got := f.state(t, b.ID); got != domain.ClaudeIdle {
+		t.Errorf("focused topic is %s", got)
+	}
+	// The window loses focus: nothing is in the foreground any more.
+	f.svc.SetForeground(ctx, "")
+	f.svc.HookEvent(ctx, b.ID, domain.InputStop)
+	if got := f.state(t, b.ID); got != domain.ClaudeDoneUnread {
+		t.Errorf("after focus loss: %s", got)
+	}
+}
+
+func TestTypingAnswersClaude(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tp, _ := f.g.Plant(ctx, "Topic", "")
+	f.svc.Open(ctx, tp.ID, 80, 24)
+	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer)
+
+	// Selecting the topic is not an answer, even if xterm reports the focus.
+	f.svc.SetForeground(ctx, tp.ID)
+	f.svc.Input(ctx, tp.ID, []byte("\x1b[I"))
+	if got := f.state(t, tp.ID); got != domain.ClaudeWaitingInput {
+		t.Fatalf("after focus: %s", got)
+	}
+	f.svc.Input(ctx, tp.ID, []byte("1"))
+	if got := f.state(t, tp.ID); got != domain.ClaudeRunning {
+		t.Fatalf("after typing: %s", got)
+	}
+}
+
+func TestExitClearsStateAndLateEventsAreIgnored(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tp, _ := f.g.Plant(ctx, "Topic", "")
+	f.svc.Open(ctx, tp.ID, 80, 24)
+	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer)
+	f.svc.Stop(tp.ID)
+	f.svc.Exited(ctx, tp.ID)
+	f.svc.HookEvent(ctx, tp.ID, domain.InputStop)
+	if got := f.state(t, tp.ID); got != domain.ClaudeNone {
+		t.Fatalf("state %s", got)
+	}
+}
+
+func TestIsTyping(t *testing.T) {
+	for _, s := range []string{"a", "\r", "\x1b", "\x1b\r", "\x1b[A", "\x1bOA", "\x1b[200~pasted\x1b[201~", "\x1b[Ix", "\x1b[13;2u"} {
+		if !isTyping([]byte(s)) {
+			t.Errorf("%q is typing", s)
+		}
+	}
+	for _, s := range []string{"", "\x1b[I", "\x1b[O\x1b[I", "\x1b[<64;10;5M", "\x1b[<0;1;1m", "\x1b[M !!", "\x1b[12;40R",
+		"\x1b[?1;2c", "\x1b[>0;276;0c", "\x1b[?2026;2$y", "\x1b[?0u", "\x1bP>|xterm.js(6.0.0)\x1b\\", "\x1b]11;rgb:1717/1818/1515\x1b\\"} {
+		if isTyping([]byte(s)) {
+			t.Errorf("%q is not typing", s)
+		}
 	}
 }
