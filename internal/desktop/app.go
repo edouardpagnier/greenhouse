@@ -44,6 +44,7 @@ func (p *lazyPublisher) TopicsChanged() {
 
 // Run starts the desktop application and blocks until it quits.
 func Run(assets fs.FS) error {
+	useEnglish()
 	p, err := paths.Default()
 	if err != nil {
 		return err
