@@ -1,0 +1,18 @@
+package desktop
+
+// AppService exposes window-level actions to the frontend.
+type AppService struct {
+	shell *Shell
+}
+
+// OpenTopic shows the main window focused on a topic.
+func (s *AppService) OpenTopic(id string) { s.shell.OpenTopic(id) }
+
+// ShowMain brings the main window to the front.
+func (s *AppService) ShowMain() { s.shell.ShowMain() }
+
+// HideTray hides the menu bar window.
+func (s *AppService) HideTray() { s.shell.tray.Hide() }
+
+// Quit exits Greenhouse.
+func (s *AppService) Quit() { s.shell.app.Quit() }

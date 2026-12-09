@@ -1,0 +1,101 @@
+package desktop
+
+import (
+	"context"
+	"errors"
+	"os"
+	"time"
+
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+	"github.com/edouardpagnier/greenhouse/internal/garden"
+)
+
+// TopicService exposes topic operations to the frontend.
+type TopicService struct {
+	garden *garden.Garden
+	shell  *Shell
+}
+
+func (s *TopicService) now() time.Time { return s.garden.Clock().Now() }
+
+// Active lists growing topics.
+func (s *TopicService) Active(ctx context.Context) ([]TopicView, error) {
+	ts, err := s.garden.Active(ctx)
+	return toViews(ts, s.now()), err
+}
+
+// Herbarium lists harvested topics, most recent first.
+func (s *TopicService) Herbarium(ctx context.Context) ([]TopicView, error) {
+	ts, err := s.garden.Herbarium(ctx)
+	return toViews(ts, s.now()), err
+}
+
+// Get returns one topic.
+func (s *TopicService) Get(ctx context.Context, id string) (TopicView, error) {
+	t, err := s.garden.Get(ctx, id)
+	return toView(t, s.now()), err
+}
+
+// Plant creates a topic. An empty horizon means "today".
+func (s *TopicService) Plant(ctx context.Context, title, horizon string) (TopicView, error) {
+	t, err := s.garden.Plant(ctx, title, domain.Horizon(horizon))
+	return toView(t, s.now()), err
+}
+
+// Update applies a partial update.
+func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (TopicView, error) {
+	gp := garden.Patch{
+		Title: p.Title, Notes: p.Notes, DueDate: p.DueDate, Folder: p.Folder, StaleAfterMinutes: p.StaleAfterMinutes,
+	}
+	if p.Horizon != nil {
+		h := domain.Horizon(*p.Horizon)
+		gp.Horizon = &h
+	}
+	if p.Folder != nil && *p.Folder != "" {
+		info, err := os.Stat(*p.Folder)
+		if err != nil || !info.IsDir() {
+			return TopicView{}, errors.New("folder does not exist")
+		}
+	}
+	t, err := s.garden.Update(ctx, id, gp)
+	return toView(t, s.now()), err
+}
+
+// Tend records an interaction with the topic (e.g. opening it).
+func (s *TopicService) Tend(ctx context.Context, id string) error {
+	_, err := s.garden.Tend(ctx, id)
+	return err
+}
+
+// Snooze makes the topic dormant until untilMillis (Unix ms). 0 wakes it up.
+func (s *TopicService) Snooze(ctx context.Context, id string, untilMillis int64) (TopicView, error) {
+	var until time.Time
+	if untilMillis > 0 {
+		until = time.UnixMilli(untilMillis)
+	}
+	t, err := s.garden.Snooze(ctx, id, until)
+	return toView(t, s.now()), err
+}
+
+// Harvest marks the topic as done.
+func (s *TopicService) Harvest(ctx context.Context, id string) (TopicView, error) {
+	t, err := s.garden.Harvest(ctx, id)
+	return toView(t, s.now()), err
+}
+
+// Replant brings a harvested topic back.
+func (s *TopicService) Replant(ctx context.Context, id string) (TopicView, error) {
+	t, err := s.garden.Replant(ctx, id)
+	return toView(t, s.now()), err
+}
+
+// Purge removes a harvested topic and its scratch folder. The frontend asks
+// for confirmation first.
+func (s *TopicService) Purge(ctx context.Context, id string) error {
+	return s.garden.Purge(ctx, id)
+}
+
+// PickFolder opens the native folder picker. It returns "" if cancelled.
+func (s *TopicService) PickFolder() (string, error) {
+	return s.shell.pickFolder()
+}

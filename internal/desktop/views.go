@@ -1,0 +1,97 @@
+package desktop
+
+import (
+	"time"
+
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+)
+
+// TopicView is what the frontend receives for a topic. Times are Unix
+// milliseconds (0 = unset) to keep the TypeScript side simple.
+type TopicView struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Notes   string `json:"notes"`
+	Horizon string `json:"horizon"`
+	// DueDate is YYYY-MM-DD, or "" when unset.
+	DueDate string `json:"dueDate"`
+	// Folder is the chosen working directory, or "" for the scratch folder.
+	Folder string `json:"folder"`
+
+	ClaudeState string `json:"claudeState"`
+	HasSession  bool   `json:"hasSession"`
+
+	LastUserActivityAt int64 `json:"lastUserActivityAt"`
+	LastClaudeEventAt  int64 `json:"lastClaudeEventAt"`
+	// StaleAfterMinutes is 0 when the horizon default applies.
+	StaleAfterMinutes int   `json:"staleAfterMinutes"`
+	DormantUntil      int64 `json:"dormantUntil"`
+
+	Status      string `json:"status"`
+	HarvestedAt int64  `json:"harvestedAt"`
+	CreatedAt   int64  `json:"createdAt"`
+	UpdatedAt   int64  `json:"updatedAt"`
+
+	// Derived state.
+	Bud     bool `json:"bud"`
+	Dormant bool `json:"dormant"`
+}
+
+// TopicPatch is a partial update sent by the frontend. Absent (null) fields
+// are left untouched.
+type TopicPatch struct {
+	Title   *string `json:"title,omitempty"`
+	Notes   *string `json:"notes,omitempty"`
+	Horizon *string `json:"horizon,omitempty"`
+	// DueDate: "" clears it.
+	DueDate *string `json:"dueDate,omitempty"`
+	// Folder: "" switches back to the scratch folder.
+	Folder *string `json:"folder,omitempty"`
+	// StaleAfterMinutes: 0 resets to the horizon default.
+	StaleAfterMinutes *int `json:"staleAfterMinutes,omitempty"`
+}
+
+func toView(t domain.Topic, now time.Time) TopicView {
+	v := TopicView{
+		ID:                 t.ID,
+		Title:              t.Title,
+		Notes:              t.Notes,
+		Horizon:            string(t.Horizon),
+		ClaudeState:        string(t.ClaudeState),
+		HasSession:         t.ClaudeSessionStarted,
+		LastUserActivityAt: t.LastUserActivityAt.UnixMilli(),
+		LastClaudeEventAt:  ms(t.LastClaudeEventAt),
+		DormantUntil:       ms(t.DormantUntil),
+		Status:             string(t.Status),
+		HarvestedAt:        ms(t.HarvestedAt),
+		CreatedAt:          t.CreatedAt.UnixMilli(),
+		UpdatedAt:          t.UpdatedAt.UnixMilli(),
+		Bud:                t.HasBud(),
+		Dormant:            t.IsDormant(now),
+	}
+	if t.DueDate != nil {
+		v.DueDate = *t.DueDate
+	}
+	if t.Folder != nil {
+		v.Folder = *t.Folder
+	}
+	if t.StaleAfterMinutes != nil {
+		v.StaleAfterMinutes = *t.StaleAfterMinutes
+	}
+	return v
+}
+
+func toViews(ts []domain.Topic, now time.Time) []TopicView {
+	out := make([]TopicView, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, toView(t, now))
+	}
+	return out
+}
+
+func ms(t *time.Time) int64 {
+	if t == nil {
+		return 0
+	}
+	return t.UnixMilli()
+}
