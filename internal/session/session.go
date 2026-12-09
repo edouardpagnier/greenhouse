@@ -47,10 +47,10 @@ type Config struct {
 	Terminals Terminals
 	Launcher  Launcher
 	Hooks     Hooks
-	// SessionExists reports whether Claude Code has a transcript for a
-	// session id (see claude.SessionExists).
-	SessionExists func(sessionID string) bool
-	Clock         clock.Clock
+	// Transcript tells what Claude Code has stored for a session id (see
+	// claude.FindTranscript).
+	Transcript func(sessionID string) claude.Transcript
+	Clock      clock.Clock
 	// TendEvery debounces "typing tends the topic". Default 30s.
 	TendEvery time.Duration
 	// StopGrace is how long a session gets to exit after SIGHUP. Default 3s.
@@ -109,13 +109,18 @@ func (s *Service) Open(ctx context.Context, topicID string, cols, rows uint16) (
 	if err != nil {
 		return term.Snapshot{}, err
 	}
-	sid := *t.ClaudeSessionID
-	// Claude Code stores sessions per working directory and writes the
-	// transcript only once the conversation starts: resume only what
-	// exists, otherwise (re)create the session with the same id.
+	// Resume only a real conversation. A session closed before the first
+	// prompt leaves nothing to resume: start again, with a new id if Claude
+	// Code considers this one taken.
+	transcript := s.cfg.Transcript(*t.ClaudeSessionID)
+	if transcript == claude.TranscriptEmpty {
+		if t, err = s.cfg.Garden.RenewSession(ctx, topicID); err != nil {
+			return term.Snapshot{}, err
+		}
+	}
 	opts := claude.Options{
-		SessionID: sid,
-		Resume:    s.cfg.SessionExists(sid),
+		SessionID: *t.ClaudeSessionID,
+		Resume:    transcript == claude.TranscriptResumable,
 		Env:       []string{claude.EnvTopicID + "=" + topicID},
 	}
 	if s.cfg.Hooks != nil {

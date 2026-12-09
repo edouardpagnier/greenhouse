@@ -5,7 +5,9 @@ package claude
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -228,16 +230,58 @@ func ConfigDir(env []string) string {
 	return filepath.Join(home, ".claude")
 }
 
-// SessionExists reports whether Claude Code has stored a transcript for the
-// session. Claude Code only writes it once the conversation starts, so a
-// session that was opened and left empty cannot be resumed and must be
-// created again with --session-id. Sessions live under
+// Transcript tells what Claude Code has stored for a session id, and so how
+// the id can be used.
+type Transcript int
+
+const (
+	// TranscriptNone: the id is free, start with --session-id.
+	TranscriptNone Transcript = iota
+	// TranscriptEmpty: there is a file but no message in it, as when a
+	// session is closed before the first prompt. Claude Code refuses both to
+	// resume it and to create it again: another id is needed.
+	TranscriptEmpty
+	// TranscriptResumable: there is a conversation, continue with --resume.
+	TranscriptResumable
+)
+
+// FindTranscript looks for the session's transcript. Transcripts live under
 // <config>/projects/<encoded cwd>/<id>.jsonl; the id is unique, so any
 // project directory will do.
-func SessionExists(configDir, sessionID string) bool {
+func FindTranscript(configDir, sessionID string) Transcript {
 	if !domain.IsID(sessionID) { // also keeps glob metacharacters out
-		return false
+		return TranscriptNone
 	}
 	matches, _ := filepath.Glob(filepath.Join(configDir, "projects", "*", sessionID+".jsonl"))
-	return len(matches) > 0
+	found := TranscriptNone
+	for _, m := range matches {
+		if hasMessage(m) {
+			return TranscriptResumable
+		}
+		found = TranscriptEmpty
+	}
+	return found
+}
+
+// hasMessage reports whether a transcript holds a message, reading no further
+// than the first one. When in doubt (unreadable file, unknown format) it says
+// yes: a failed resume is visible, an abandoned conversation is not.
+func hasMessage(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	dec := json.NewDecoder(f)
+	for {
+		var entry struct {
+			Type string `json:"type"`
+		}
+		if err := dec.Decode(&entry); err != nil {
+			return err != io.EOF
+		}
+		if entry.Type == "user" || entry.Type == "assistant" {
+			return true
+		}
+	}
 }

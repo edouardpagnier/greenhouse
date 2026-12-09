@@ -275,6 +275,17 @@ func (g *Garden) EnsureSession(ctx context.Context, id string) (domain.Topic, er
 	})
 }
 
+// RenewSession gives the topic a new Claude Code session id, for when the
+// current one can be neither resumed nor created.
+func (g *Garden) RenewSession(ctx context.Context, id string) (domain.Topic, error) {
+	return g.mutate(ctx, id, "session_renewed", func(t *domain.Topic, now time.Time) error {
+		sid := domain.NewID()
+		t.ClaudeSessionID = &sid
+		t.ClaudeSessionStarted = false
+		return nil
+	})
+}
+
 // SessionLaunched records that Claude Code was started for the topic.
 func (g *Garden) SessionLaunched(ctx context.Context, id string, resumed bool) error {
 	_, err := g.mutate(ctx, id, "", func(t *domain.Topic, now time.Time) error {

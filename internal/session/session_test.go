@@ -86,7 +86,7 @@ type fixture struct {
 	clk      *clock.Fake
 	terms    *fakeTerms
 	launcher *fakeLauncher
-	existing map[string]bool
+	stored   map[string]claude.Transcript
 	p        paths.Paths
 }
 
@@ -103,10 +103,10 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(func() { st.Close() })
 	clk := clock.NewFake(t0)
 	g := garden.New(st, clk, p, garden.NopPublisher{}, nil)
-	f := &fixture{g: g, clk: clk, terms: &fakeTerms{running: map[string]bool{}}, launcher: &fakeLauncher{}, existing: map[string]bool{}, p: p}
+	f := &fixture{g: g, clk: clk, terms: &fakeTerms{running: map[string]bool{}}, launcher: &fakeLauncher{}, stored: map[string]claude.Transcript{}, p: p}
 	f.svc = New(Config{
 		Garden: g, Terminals: f.terms, Launcher: f.launcher, Hooks: fakeHooks{}, Clock: clk,
-		SessionExists: func(id string) bool { return f.existing[id] },
+		Transcript: func(id string) claude.Transcript { return f.stored[id] },
 	})
 	return f
 }
@@ -146,11 +146,34 @@ func TestOpenCreatesThenResumes(t *testing.T) {
 	// After exit, an existing transcript is resumed with the same id, in
 	// the same folder.
 	f.svc.Stop(tp.ID)
-	f.existing[sid] = true
+	f.stored[sid] = claude.TranscriptResumable
 	f.svc.Open(ctx, tp.ID, 80, 24)
 	spec = f.terms.started[1]
 	if spec.Dir != scratch || !slices.Equal(spec.Args, []string{"--resume", sid}) {
 		t.Fatalf("resume spec %+v", spec)
+	}
+}
+
+// Closing Claude before the first prompt leaves a transcript without any
+// message: that id can be neither resumed nor created again.
+func TestOpenAfterClosingWithoutPrompt(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tp, _ := f.g.Plant(ctx, "Topic", "")
+	f.svc.Open(ctx, tp.ID, 80, 24)
+	before, _ := f.g.Get(ctx, tp.ID)
+	f.svc.Stop(tp.ID)
+	f.stored[*before.ClaudeSessionID] = claude.TranscriptEmpty
+
+	if _, err := f.svc.Open(ctx, tp.ID, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := f.g.Get(ctx, tp.ID)
+	if *after.ClaudeSessionID == *before.ClaudeSessionID {
+		t.Fatal("kept an unusable session id")
+	}
+	if got := f.terms.started[1].Args; !slices.Equal(got, []string{"--session-id", *after.ClaudeSessionID}) {
+		t.Fatalf("args %v", got)
 	}
 }
 

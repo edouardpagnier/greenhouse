@@ -88,22 +88,34 @@ func TestParseShellOutput(t *testing.T) {
 	}
 }
 
-func TestSessionExists(t *testing.T) {
+func TestFindTranscript(t *testing.T) {
 	cfg := t.TempDir()
-	if SessionExists(cfg, sid) {
-		t.Fatal("exists before creation")
+	if got := FindTranscript(cfg, sid); got != TranscriptNone {
+		t.Fatalf("before creation: %v", got)
 	}
 	proj := filepath.Join(cfg, "projects", "-some-dir")
 	if err := os.MkdirAll(proj, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(proj, sid+".jsonl"), nil, 0o600); err != nil {
-		t.Fatal(err)
+	title := `{"type":"ai-title","aiTitle":"x"}` + "\n"
+	for _, c := range []struct {
+		name, content string
+		want          Transcript
+	}{
+		{"empty file", "", TranscriptEmpty},
+		{"title only", title + `{"type":"agent-name"}` + "\n", TranscriptEmpty},
+		{"prompt", title + `{"type":"user","message":{"content":"` + strings.Repeat("x", 1<<20) + `"}}` + "\n", TranscriptResumable},
+		{"answer", title + `{"type":"assistant"}`, TranscriptResumable},
+		{"unknown format", "???", TranscriptResumable},
+	} {
+		if err := os.WriteFile(filepath.Join(proj, sid+".jsonl"), []byte(c.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := FindTranscript(cfg, sid); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
-	if !SessionExists(cfg, sid) {
-		t.Fatal("not found")
-	}
-	if SessionExists(cfg, "*") {
+	if FindTranscript(cfg, "*") != TranscriptNone {
 		t.Fatal("glob accepted")
 	}
 	if ConfigDir([]string{"CLAUDE_CONFIG_DIR=/x"}) != "/x" {

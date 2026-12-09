@@ -105,12 +105,12 @@ func Run(assets fs.FS) error {
 	launcher := claude.NewLauncher()
 	claudeDir := claude.ConfigDir(os.Environ())
 	sessions = session.New(session.Config{
-		Garden:        g,
-		Terminals:     terms,
-		Launcher:      launcher,
-		Hooks:         injector,
-		SessionExists: func(id string) bool { return claude.SessionExists(claudeDir, id) },
-		Log:           logger,
+		Garden:     g,
+		Terminals:  terms,
+		Launcher:   launcher,
+		Hooks:      injector,
+		Transcript: func(id string) claude.Transcript { return claude.FindTranscript(claudeDir, id) },
+		Log:        logger,
 	})
 
 	topics := &TopicService{garden: g, sessions: sessions}
