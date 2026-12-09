@@ -204,6 +204,13 @@ func (s *Service) SetForeground(ctx context.Context, topicID string) {
 	}
 }
 
+// Foreground returns the topic the user is looking at, or "".
+func (s *Service) Foreground() string {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	return s.foreground
+}
+
 // apply feeds the topic's state machine. s.stateMu must be held.
 func (s *Service) apply(ctx context.Context, topicID string, in domain.ClaudeInput) {
 	state, err := s.cfg.Garden.ClaudeInput(context.WithoutCancel(ctx), topicID, in, s.foreground == topicID)

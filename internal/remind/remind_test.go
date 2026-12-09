@@ -1,0 +1,234 @@
+package remind
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/edouardpagnier/greenhouse/internal/clock"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/paths"
+	"github.com/edouardpagnier/greenhouse/internal/store"
+)
+
+var t0 = time.Date(2026, 12, 9, 9, 0, 0, 0, time.Local)
+
+type fakeNotifier struct {
+	sent []Message
+	err  error
+}
+
+func (f *fakeNotifier) Send(m Message) error {
+	if f.err == nil {
+		f.sent = append(f.sent, m)
+	}
+	return f.err
+}
+
+type fixture struct {
+	t          *testing.T
+	g          *garden.Garden
+	clk        *clock.Fake
+	n          *fakeNotifier
+	s          *Scheduler
+	foreground string
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	p := paths.Paths{Root: t.TempDir()}
+	if err := p.EnsureBase(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), p.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	f := &fixture{t: t, clk: clock.NewFake(t0), n: &fakeNotifier{}}
+	f.g = garden.New(st, f.clk, p, nil, nil)
+	f.s = &Scheduler{Garden: f.g, Notifier: f.n, Foreground: func() string { return f.foreground }}
+	return f
+}
+
+func (f *fixture) plant(title string, h domain.Horizon, due string) string {
+	f.t.Helper()
+	tp, err := f.g.Plant(context.Background(), title, h)
+	if err == nil && due != "" {
+		_, err = f.g.Update(context.Background(), tp.ID, garden.Patch{DueDate: &due})
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return tp.ID
+}
+
+func (f *fixture) claude(id string, in domain.ClaudeInput) {
+	f.g.ClaudeInput(context.Background(), id, in, false)
+}
+
+// after moves the clock, ticks, and returns what was sent.
+func (f *fixture) after(d time.Duration) []Message {
+	f.t.Helper()
+	f.clk.Advance(d)
+	f.n.sent = nil
+	if err := f.s.Tick(context.Background()); err != nil && err != f.n.err {
+		f.t.Fatal(err)
+	}
+	return f.n.sent
+}
+
+func (f *fixture) expect(d time.Duration, want int, what string) []Message {
+	f.t.Helper()
+	got := f.after(d)
+	if len(got) != want {
+		f.t.Fatalf("%s: sent %+v, want %d", what, got, want)
+	}
+	return got
+}
+
+func TestWaitingIsToldOnce(t *testing.T) {
+	f := newFixture(t)
+	id := f.plant("DNS", domain.HorizonWeek, "")
+	f.claude(id, domain.InputNeedsAnswer)
+	m := f.expect(time.Minute, 1, "waiting")[0]
+	if m.ID != "topic-"+id || m.Title != "DNS" || !strings.Contains(m.Body, "waiting") || m.TopicIDs[0] != id {
+		t.Errorf("%+v", m)
+	}
+	f.expect(time.Minute, 0, "same state")
+	f.claude(id, domain.InputTyping)
+	f.expect(time.Minute, 0, "running")
+	f.claude(id, domain.InputNeedsAnswer)
+	f.expect(time.Minute, 1, "another question")
+}
+
+func TestDoneOnlyWhenUnseenForAWhile(t *testing.T) {
+	f := newFixture(t)
+	id := f.plant("DNS", domain.HorizonWeek, "")
+	f.claude(id, domain.InputStop)
+	f.expect(9*time.Minute, 0, "just finished")
+	f.expect(time.Minute, 1, "unseen for 10 minutes")
+	f.expect(time.Hour, 0, "already told")
+}
+
+func TestWiltingOnlyWhenUrgent(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		horizon domain.Horizon
+		due     string
+		aside   time.Duration
+		want    string // part of the body, "" for no reminder
+	}{
+		{"today, fresh", domain.HorizonToday, "", time.Hour, ""},
+		{"today", domain.HorizonToday, "", 2 * time.Hour, "attention"},
+		{"week", domain.HorizonWeek, "", 50 * time.Hour, ""},
+		{"week, due later", domain.HorizonWeek, "2026-12-20", 50 * time.Hour, ""},
+		{"week, due soon", domain.HorizonWeek, "2026-12-13", 50 * time.Hour, "due 13 Dec"},
+		{"week, due today", domain.HorizonWeek, "2026-12-11", 50 * time.Hour, "due today"},
+		{"week, overdue", domain.HorizonWeek, "2026-12-10", 50 * time.Hour, "was due 10 Dec"},
+		{"overdue but tended", domain.HorizonWeek, "2026-12-08", time.Hour, ""},
+	} {
+		f := newFixture(t)
+		f.plant("T", c.horizon, c.due)
+		got := f.after(c.aside)
+		if (c.want == "") != (len(got) == 0) || len(got) == 1 && !strings.Contains(got[0].Body, c.want) {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+}
+
+func TestWiltingIsToldAgainOnlyWhenThingsChange(t *testing.T) {
+	f := newFixture(t)
+	id := f.plant("T", domain.HorizonWeek, "2026-12-12")
+	f.expect(25*time.Hour, 1, "due in two days")
+	f.expect(time.Hour, 0, "unchanged")
+	f.expect(48*time.Hour, 1, "due today")
+	f.expect(24*time.Hour, 1, "overdue")
+	f.expect(24*time.Hour, 0, "still overdue")
+	f.g.Tend(context.Background(), id)
+	f.expect(time.Hour, 0, "tended")
+	f.expect(24*time.Hour, 1, "left aside again")
+}
+
+func TestClaudeWorkingIsNotWilting(t *testing.T) {
+	f := newFixture(t)
+	f.claude(f.plant("T", domain.HorizonToday, ""), domain.InputPrompt)
+	f.expect(3*time.Hour, 0, "running")
+}
+
+func TestGrouping(t *testing.T) {
+	f := newFixture(t)
+	f.plant("Wilting", domain.HorizonToday, "")
+	f.plant("Other", domain.HorizonToday, "")
+	f.plant("Third", domain.HorizonToday, "")
+	f.clk.Advance(2 * time.Hour)
+	waiting := f.plant("Waiting", domain.HorizonWeek, "")
+	f.claude(waiting, domain.InputNeedsAnswer)
+	m := f.expect(0, 1, "four at once")[0]
+	if m.Title != "4 plants need you" || len(m.TopicIDs) != 4 || m.TopicIDs[0] != waiting ||
+		!strings.HasPrefix(m.Body, "Waiting, ") || !strings.HasSuffix(m.Body, ", 1 more") {
+		t.Errorf("%+v", m)
+	}
+	f.expect(time.Minute, 0, "already told")
+}
+
+func TestFocusMode(t *testing.T) {
+	f := newFixture(t)
+	busy := f.plant("Busy", domain.HorizonToday, "")
+	f.plant("Wilting", domain.HorizonToday, "")
+	asks := f.plant("Asks", domain.HorizonWeek, "")
+	f.foreground = busy
+	f.expect(3*time.Hour, 0, "wilting while busy")
+	f.claude(asks, domain.InputNeedsAnswer)
+	f.claude(busy, domain.InputNeedsAnswer)
+	if m := f.expect(time.Minute, 1, "Claude waiting elsewhere")[0]; m.TopicIDs[0] != asks {
+		t.Errorf("%+v", m)
+	}
+	f.foreground = ""
+	f.expect(time.Minute, 1, "no longer busy")
+}
+
+func TestSnoozeSilencesThenTellsAgain(t *testing.T) {
+	f := newFixture(t)
+	id := f.plant("T", domain.HorizonToday, "")
+	f.claude(id, domain.InputNeedsAnswer)
+	f.expect(time.Minute, 1, "waiting")
+	until, ok := SnoozeUntil(SnoozeHour, f.clk.Now())
+	if !ok {
+		t.Fatal("unknown choice")
+	}
+	f.g.Snooze(context.Background(), id, until)
+	f.expect(59*time.Minute, 0, "snoozed")
+	f.expect(time.Minute, 1, "woke up, still waiting")
+	f.expect(time.Minute, 0, "told again once")
+}
+
+func TestQuietHoursPostpone(t *testing.T) {
+	f := newFixture(t)
+	f.clk.Set(time.Date(2026, 12, 9, 21, 30, 0, 0, time.Local))
+	f.claude(f.plant("T", domain.HorizonToday, ""), domain.InputNeedsAnswer)
+	f.expect(time.Hour, 0, "22:30")
+	f.expect(9*time.Hour, 0, "07:30")
+	f.expect(30*time.Minute, 1, "08:00")
+}
+
+func TestNotShownIsNotMarked(t *testing.T) {
+	f := newFixture(t)
+	f.claude(f.plant("T", domain.HorizonWeek, ""), domain.InputNeedsAnswer)
+	f.n.err = ErrUnavailable
+	f.expect(time.Minute, 0, "notifications off")
+	f.n.err = nil
+	f.expect(time.Minute, 1, "notifications back on")
+}
+
+func TestSnoozeUntil(t *testing.T) {
+	late := time.Date(2026, 12, 31, 23, 50, 0, 0, time.Local)
+	if u, _ := SnoozeUntil(SnoozeTomorrow, late); !u.Equal(time.Date(2027, 1, 1, 9, 0, 0, 0, time.Local)) {
+		t.Errorf("tomorrow: %v", u)
+	}
+	if _, ok := SnoozeUntil("DEFAULT_ACTION", late); ok {
+		t.Error("unknown choice accepted")
+	}
+}
