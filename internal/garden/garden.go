@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -288,6 +289,70 @@ func (g *Garden) SessionLaunched(ctx context.Context, id string, resumed bool) e
 		g.event(ctx, id, "session_launched", "", "", map[string]string{"mode": mode})
 	}
 	return err
+}
+
+// ClaudeInput feeds the state machine of the topic's Claude Code session
+// and returns the resulting state. Transitions are written to the journal,
+// never with prompt contents. Topics that are not growing have no session:
+// late events are ignored.
+func (g *Garden) ClaudeInput(ctx context.Context, id string, in domain.ClaudeInput, foreground bool) (domain.ClaudeState, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t, err := g.store.GetTopic(ctx, id)
+	if err != nil {
+		return domain.ClaudeNone, err
+	}
+	if t.Status != domain.StatusActive {
+		return t.ClaudeState, nil
+	}
+	return g.claudeInput(ctx, t, in, foreground)
+}
+
+// ResetClaudeStates clears the states left by a previous run (after a crash,
+// say): sessions never outlive the app.
+func (g *Garden) ResetClaudeStates(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ts, err := g.store.ListTopics(ctx, domain.StatusActive)
+	if err != nil {
+		return err
+	}
+	for _, t := range ts {
+		if _, err := g.claudeInput(ctx, t, domain.InputExit, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// claudeInput applies one input to t. g.mu must be held.
+func (g *Garden) claudeInput(ctx context.Context, t domain.Topic, in domain.ClaudeInput, foreground bool) (domain.ClaudeState, error) {
+	from, to := t.ClaudeState, domain.NextClaudeState(t.ClaudeState, in, foreground)
+	if from == to {
+		return from, nil
+	}
+	now := g.clock.Now()
+	t.ClaudeState = to
+	t.UpdatedAt = now
+	if in != domain.InputTyping && in != domain.InputFocus { // those come from the user
+		t.LastClaudeEventAt = &now
+	}
+	if err := g.store.UpdateTopic(ctx, t); err != nil {
+		return from, err
+	}
+	g.event(ctx, t.ID, "claude_state", string(from), string(to), map[string]string{"input": string(in)})
+	g.pub.TopicsChanged()
+	return to, nil
+}
+
+// HasBud reports whether Claude has something for the user in any growing
+// topic.
+func (g *Garden) HasBud(ctx context.Context) (bool, error) {
+	ts, err := g.Active(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(ts, domain.Topic.HasBud), nil
 }
 
 // WorkDir returns the topic's working directory: its chosen folder, or its

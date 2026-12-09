@@ -1,0 +1,47 @@
+package domain
+
+// ClaudeInput is something that can change a topic's Claude state: a hook
+// reported by Claude Code, an action of the user, or the end of the process.
+// The values are written to the events journal.
+type ClaudeInput string
+
+const (
+	InputSessionStart ClaudeInput = "session_start" // the session is ready
+	InputPrompt       ClaudeInput = "prompt"        // the user sent a prompt
+	InputStop         ClaudeInput = "stop"          // Claude finished its turn, or gave up on an error
+	InputNeedsAnswer  ClaudeInput = "needs_answer"  // Claude shows a permission prompt or a question
+	InputTyping       ClaudeInput = "typing"        // the user types in the terminal
+	InputFocus        ClaudeInput = "focus"         // the topic comes to the foreground
+	InputSessionEnd   ClaudeInput = "session_end"   // Claude Code closes the session
+	InputExit         ClaudeInput = "exit"          // the process ended
+)
+
+// NextClaudeState is the state machine behind buds. foreground tells whether
+// the user is looking at the topic: what finishes under their eyes is
+// already read.
+func NextClaudeState(cur ClaudeState, in ClaudeInput, foreground bool) ClaudeState {
+	switch in {
+	case InputSessionStart:
+		return ClaudeIdle
+	case InputPrompt:
+		return ClaudeRunning
+	case InputStop:
+		if foreground {
+			return ClaudeIdle
+		}
+		return ClaudeDoneUnread
+	case InputNeedsAnswer:
+		return ClaudeWaitingInput
+	case InputTyping:
+		if cur == ClaudeWaitingInput {
+			return ClaudeRunning
+		}
+	case InputFocus:
+		if cur == ClaudeDoneUnread {
+			return ClaudeIdle
+		}
+	case InputSessionEnd, InputExit:
+		return ClaudeNone
+	}
+	return cur
+}

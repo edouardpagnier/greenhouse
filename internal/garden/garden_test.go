@@ -262,3 +262,74 @@ func TestEnsureSessionAndLaunch(t *testing.T) {
 		t.Fatal("session for a harvested topic")
 	}
 }
+
+func TestClaudeInputRecordsTransitions(t *testing.T) {
+	g, c, pub, _ := newGarden(t)
+	ctx := context.Background()
+	tp, _ := g.Plant(ctx, "Topic", "")
+	c.Advance(time.Minute)
+	if st, err := g.ClaudeInput(ctx, tp.ID, domain.InputPrompt, false); err != nil || st != domain.ClaudeRunning {
+		t.Fatalf("%s %v", st, err)
+	}
+	if bud, _ := g.HasBud(ctx); bud {
+		t.Error("bud while running")
+	}
+	c.Advance(time.Minute)
+	g.ClaudeInput(ctx, tp.ID, domain.InputStop, false)
+	got, _ := g.Get(ctx, tp.ID)
+	if got.ClaudeState != domain.ClaudeDoneUnread || !got.LastClaudeEventAt.Equal(t0.Add(2*time.Minute)) {
+		t.Fatalf("%+v", got)
+	}
+	if !got.LastUserActivityAt.Equal(t0) {
+		t.Error("Claude's activity tended the topic")
+	}
+	if bud, _ := g.HasBud(ctx); !bud {
+		t.Error("no bud after Claude finished")
+	}
+
+	// No transition: nothing written, nobody told.
+	n := pub.n
+	g.ClaudeInput(ctx, tp.ID, domain.InputTyping, false)
+	if pub.n != n {
+		t.Error("published without a transition")
+	}
+
+	c.Advance(time.Minute)
+	g.ClaudeInput(ctx, tp.ID, domain.InputFocus, true)
+	got, _ = g.Get(ctx, tp.ID)
+	if got.ClaudeState != domain.ClaudeIdle || !got.LastClaudeEventAt.Equal(t0.Add(2*time.Minute)) {
+		t.Fatalf("after focus: %+v", got)
+	}
+
+	evs, _ := g.store.ListEvents(ctx, tp.ID, 10)
+	if len(evs) != 4 { // planted + 3 transitions
+		t.Fatalf("%d events", len(evs))
+	}
+	if e := evs[1]; e.Kind != "claude_state" || e.FromState != "running" || e.ToState != "done_unread" ||
+		len(e.Meta) != 1 || e.Meta["input"] != "stop" || !e.At.Equal(t0.Add(2*time.Minute)) {
+		t.Errorf("event %+v", e)
+	}
+}
+
+func TestClaudeStateOfEndedSessions(t *testing.T) {
+	g, _, _, _ := newGarden(t)
+	ctx := context.Background()
+	a, _ := g.Plant(ctx, "A", "")
+	b, _ := g.Plant(ctx, "B", "")
+	g.ClaudeInput(ctx, a.ID, domain.InputNeedsAnswer, false)
+	g.ClaudeInput(ctx, b.ID, domain.InputPrompt, false)
+
+	// A late event must not give a harvested topic a bud.
+	g.Harvest(ctx, b.ID)
+	g.ClaudeInput(ctx, b.ID, domain.InputStop, false)
+	if got, _ := g.Get(ctx, b.ID); got.ClaudeState != domain.ClaudeNone {
+		t.Errorf("harvested topic is %s", got.ClaudeState)
+	}
+
+	if err := g.ResetClaudeStates(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := g.Get(ctx, a.ID); got.ClaudeState != domain.ClaudeNone {
+		t.Errorf("after reset: %s", got.ClaudeState)
+	}
+}
