@@ -3,6 +3,7 @@ module github.com/edouardpagnier/greenhouse
 go 1.26.0
 
 require (
+	github.com/creack/pty v1.1.24
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/image v0.48.0
 	modernc.org/sqlite v1.64.0
