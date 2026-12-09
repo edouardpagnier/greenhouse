@@ -62,9 +62,11 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},
 	})
-	// Closing the main window only hides it: the app lives in the menu bar.
+	// Closing the main window only hides it: the app lives in the menu bar,
+	// and is in the Dock as long as this window is open.
 	s.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		s.main.Hide()
+		setDockIcon(false)
 		e.Cancel()
 	})
 
@@ -92,6 +94,14 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 	})
 
 	s.quick = newQuickPlant(app)
+
+	// Opening the app again (Dock, Finder) means the main window. Without this
+	// Wails would show every hidden window.
+	app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
+		e.Cancel()
+		s.ShowMain()
+	})
+	app.Menu.Set(s.appMenu())
 
 	menu := application.NewMenu()
 	menu.Add("Open Greenhouse").OnClick(func(*application.Context) { s.ShowMain() })
@@ -151,6 +161,10 @@ func (s *Shell) watchBud() {
 
 // ShowMain brings the main window to the front.
 func (s *Shell) ShowMain() {
+	setDockIcon(true)
+	if s.main.IsMinimised() {
+		s.main.UnMinimise()
+	}
 	s.main.Show()
 	s.main.Focus()
 }

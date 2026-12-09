@@ -134,10 +134,11 @@ func Run(assets fs.FS) error {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac: application.MacOptions{
-			// Menu bar app: no Dock icon. Keep the default (false) for
-			// ApplicationShouldTerminateAfterLastWindowClosed, otherwise
-			// hiding the last window would quit the app.
-			ActivationPolicy: application.ActivationPolicyAccessory,
+			// The app starts with its main window, so in the Dock; it leaves it
+			// when that window closes (see setDockIcon). Keep the default
+			// (false) for ApplicationShouldTerminateAfterLastWindowClosed,
+			// otherwise hiding the last window would quit the app.
+			ActivationPolicy: application.ActivationPolicyRegular,
 		},
 		// Hang up every Claude Code session on quit; conversations are
 		// stored by Claude Code and resume on the next open.
