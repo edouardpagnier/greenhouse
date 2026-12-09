@@ -52,9 +52,18 @@ export function dayOf(ms: number): string {
   return ms ? shortDate(localDay(new Date(ms))) : ''
 }
 
-/** Short weekday and time for a Unix-ms timestamp. */
-export function dayAndTime(ms: number): string {
-  return new Date(ms).toLocaleString(LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+/** When a snooze ends: weekday and time, or the date beyond a week. */
+export function snoozeLabel(ms: number, now = Date.now()): string {
+  const day: Intl.DateTimeFormatOptions =
+    ms - now < 6 * 86_400_000 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }
+  return new Date(ms).toLocaleString(LOCALE, { ...day, hour: '2-digit', minute: '2-digit' })
+}
+
+/** Value of a datetime-local field for a Unix-ms timestamp. */
+export function toDateTimeInput(ms: number): string {
+  const d = new Date(ms)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${localDay(d)}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 /** Human "time ago" for a Unix-ms timestamp. */

@@ -12,8 +12,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 2 | Terminal: one PTY per topic + xterm.js, scratch vs chosen folder, `--session-id` / `--resume`, scrollback, resize | **Done** |
 | 3 | Hooks: local server + token, generated `--settings` file, state machine, buds in the UI | **Done** |
 | 4 | Plants: parameterised SVG (size, vigor, seed, bud, snoozed), list and greenhouse views, demo page | **Done** |
-| 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | Next |
-| 6 | Quick plant (global shortcut) and settings screen | To do |
+| 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | **Done** |
+| 6 | Quick plant (global shortcut) and settings screen | Next |
 | 7 | Packaging: `.app`, signing and notarization notes | To do |
 
 Out of scope for the MVP (keep the architecture open to them): Windows, sync,
@@ -152,27 +152,48 @@ What exists:
   production builds: run `wails3 dev` and open
   `http://127.0.0.1:9245/#/demo` in a browser.
 
-## Step 5: reminders
+## Step 5: reminders (done)
 
-- Scheduler ticking every minute (injectable clock).
-- Bud notifications only for `waiting_input`, or `done_unread` unseen for
-  more than N minutes (configurable). Clicking opens the topic.
-- Wilting delays by horizon (in `internal/plant`) become configurable. Visual
-  first; a notification only for `today`
-  topics or when the due date is past or near.
-- Grouping ("3 plants need you"), snooze from the notification and the plant
-  (30 min / 1 h / tomorrow morning / date), focus mode (wilting reminders
-  muted while a topic is in the foreground), quiet hours, never notify twice
-  for the same unchanged state (`last_notified_key`).
-- Wails notifications service (`pkg/services/notifications`) needs a bundle
-  id: test with the packaged `.app`.
+What exists:
+
+- `internal/remind`, rules (pure, tested with the fake clock):
+
+   | Situation | Reminder |
+   |---|---|
+   | Claude is waiting for an answer | at the next check |
+   | Claude finished, unseen for 10 min | yes |
+   | wilting, horizon `today` | yes |
+   | wilting, due within two days, today or overdue | yes, and again when the due date moves to the next of these |
+   | any other wilting topic | none, it only shows on the plant |
+   | snoozed topic, or topic in the foreground | none |
+   | wilting while a topic is in the foreground (focus mode) | postponed |
+   | quiet hours (22:00 to 08:00) | postponed |
+
+- `internal/remind`, scheduler: checks every minute and sends at most one
+  notification, grouped when several topics are concerned ("3 plants need
+  you"). `last_notified_key` identifies the state that was notified: the same
+  state is never notified twice, except after a snooze ends. What could not
+  be shown is not marked as sent.
+- Native notifications (`internal/desktop/notifier.go`): a click opens the
+  topic, buttons snooze it (30 min, 1 hour, tomorrow 9:00). Opening a topic
+  withdraws its notification.
+- *Pick a date…* next to the snooze buttons of the topic panel.
+- `internal/prefs`: delays, quiet hours and an on/off switch, stored as JSON
+  under `prefs` in `settings`. No screen yet (step 6).
+- Component test of the topic panel (jsdom, development only): type checks do
+  not catch a component that fails when it opens.
+
+Notifications need an app bundle: use `wails3 package` or `wails3 dev`. The
+bare binary runs without them. With the ad-hoc signature, macOS accepts and
+files them; a macOS Focus mode hides the banners as for any app.
 
 ## Step 6: quick plant and settings
 
 - Global shortcut (default ⌥⌘Space, configurable) via
   `app.GlobalShortcut.Register`: small field, Enter plants a `today` topic in
   under 3 seconds.
-- Settings screen: shortcut, delays, quiet hours, claude binary override.
+- Settings screen: shortcut, reminders (`internal/prefs`), claude binary
+  override.
 
 ## Step 7: packaging
 

@@ -1,7 +1,7 @@
 <!-- Right-hand panel of the main window: one topic, editable. -->
 <script lang="ts">
   import { TopicService, type TopicPatch, type TopicView } from '../api'
-  import { ago, claudeStateLabel, dayAndTime, dayOf, dueLabel, HORIZONS, tomorrowMorning } from '../format'
+  import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, snoozeLabel, toDateTimeInput, tomorrowMorning } from '../format'
   import Plant from './Plant.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
   import { terminals } from '../terminals.svelte'
@@ -12,6 +12,8 @@
   let showNotes = $state(true)
   let title = $state('')
   let notes = $state('')
+  let pickingSnooze = $state(false)
+  let snoozeDate = $state('')
   let editingId = ''
   let notesTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -25,6 +27,7 @@
       notes = topic.notes
       showNotes = topic.notes.trim() !== ''
       error = ''
+      pickingSnooze = false
     }
   })
 
@@ -86,6 +89,22 @@
     }
   }
 
+  function pickSnooze() {
+    snoozeDate = toDateTimeInput(tomorrowMorning())
+    pickingSnooze = true
+  }
+
+  async function snoozeUntilDate() {
+    const until = new Date(snoozeDate).getTime() // local time
+    if (!(until > Date.now())) {
+      error = 'Choose a time in the future.'
+      return
+    }
+    error = ''
+    pickingSnooze = false
+    await snooze(until)
+  }
+
   async function harvest() {
     try {
       await TopicService.Harvest(topic.id)
@@ -119,7 +138,7 @@
           <span class="chip" class:bud={topic.bud}>{claudeStateLabel(topic.claudeState)}</span>
         {/if}
         {#if topic.dormant}
-          <span class="chip frost">snoozed until {dayAndTime(topic.dormantUntil)}</span>
+          <span class="chip frost">snoozed until {snoozeLabel(topic.dormantUntil)}</span>
         {/if}
         {#if topic.dueDate}<span class="chip">{dueLabel(topic.dueDate)}</span>{/if}
         <span class="faint">planted {dayOf(topic.createdAt)} · tended {ago(topic.lastUserActivityAt)}</span>
@@ -181,6 +200,13 @@
         {#each snoozeOptions as o (o.label)}
           <button onclick={() => snooze(o.at())}>{o.label}</button>
         {/each}
+        {#if pickingSnooze}
+          <input type="datetime-local" bind:value={snoozeDate} aria-label="Snooze until" />
+          <button onclick={snoozeUntilDate}>Snooze</button>
+          <button class="ghost" onclick={() => (pickingSnooze = false)}>Cancel</button>
+        {:else}
+          <button onclick={pickSnooze}>Pick a date…</button>
+        {/if}
         {#if topic.dormant}<button class="ghost" onclick={() => snooze(0)}>Wake up</button>{/if}
       </div>
       <button class="primary" onclick={harvest}>Harvest</button>

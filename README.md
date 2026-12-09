@@ -20,8 +20,8 @@ Each topic is a plant:
   **herbarium**.
 
 > Status: early development. The app skeleton (menu bar, local storage, topic
-> lifecycle), the per-topic Claude Code terminal, the buds and the generated
-> plants are in place. Reminders come next.
+> lifecycle), the per-topic Claude Code terminal, the buds, the generated
+> plants and the reminders are in place. Quick planting and settings come next.
 
 ## Claude Code sessions
 
@@ -48,6 +48,15 @@ Greenhouse starts each session with a few extra
 tells the app when Claude starts working, finishes or needs an answer. Only
 the kind of event is sent, never your prompts or Claude's answers. If your
 Claude Code settings disable hooks, sessions still work, without buds.
+
+## Reminders
+
+Greenhouse notifies you when Claude waits for an answer, when its work has
+been sitting unseen for 10 minutes, and when an urgent topic wilts (planned
+for today, or with a due date that is close or past). Several topics make one
+notification, the same state is never notified twice, and nothing is sent
+between 22:00 and 08:00. Snooze a topic from the notification or from its
+panel.
 
 ## Privacy and security
 
@@ -85,8 +94,8 @@ wails3 build        # binary in bin/
 wails3 package      # macOS .app bundle in bin/ (ad-hoc signed)
 ```
 
-Native notifications need a signed (and, for distribution, notarized) app
-bundle. Notes on signing will be added with the packaging step.
+Native notifications need the app bundle (`wails3 package` or `wails3 dev`),
+notarized for distribution. Notes on signing will be added with the packaging step.
 
 ## Project layout
 
@@ -96,6 +105,8 @@ internal/clock        injectable time source
 internal/domain       core types (topic, horizon, Claude state), pure
 internal/garden       topic lifecycle: plant, tend, snooze, harvest, purge
 internal/plant        size (age) and vigor (attention) of a topic's plant, pure
+internal/prefs        user preferences and their defaults
+internal/remind       when to send a reminder, and the scheduler
 internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories
 internal/term         pseudo-terminals (creack/pty) with a bounded scrollback

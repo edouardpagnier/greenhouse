@@ -10,4 +10,6 @@ export default defineConfig({
     strictPort: true,
   },
   plugins: [svelte(), wails("./bindings")],
+  // Component tests mount real components: use Svelte's browser build.
+  resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
 });

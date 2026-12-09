@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byUrgency, dayAndTime, dueLabel, dueStatus, groupByHorizon, tomorrowMorning, urgency } from './format'
+import { byUrgency, dueLabel, dueStatus, groupByHorizon, snoozeLabel, toDateTimeInput, tomorrowMorning, urgency } from './format'
 import type { TopicView } from './api'
 
 const base: TopicView = {
@@ -24,7 +24,15 @@ describe('dueStatus', () => {
 describe('dates', () => {
   it('are in English whatever the system language', () => {
     expect(dueLabel('2026-01-01', '2026-12-09')).toBe('was due 1 Jan')
-    expect(dayAndTime(new Date(2026, 11, 9, 21, 5).getTime())).toMatch(/^Wed,? 21:05$/)
+    const now = new Date(2026, 11, 9, 20, 0).getTime()
+    expect(snoozeLabel(new Date(2026, 11, 9, 21, 5).getTime(), now)).toMatch(/^Wed,? 21:05$/)
+    expect(snoozeLabel(new Date(2027, 0, 4, 9, 0).getTime(), now)).toMatch(/^4 Jan,? (at )?09:00$/)
+  })
+
+  it('fill date and time fields in local time', () => {
+    const at = new Date(2026, 0, 4, 9, 5).getTime()
+    expect(toDateTimeInput(at)).toBe('2026-01-04T09:05')
+    expect(new Date(toDateTimeInput(at)).getTime()).toBe(at)
   })
 })
 
