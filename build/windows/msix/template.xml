@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MsixPackagingToolTemplate
+    xmlns="http://schemas.microsoft.com/msix/packaging/msixpackagingtool/template/2022">
+    <Settings
+        AllowTelemetry="false"
+        ApplyACLsToPackageFiles="true"
+        GenerateCommandLineFile="true"
+        AllowPromptForPassword="false">
+    </Settings>
+    <Installer
+        Path="greenhouse"
+        Arguments=""
+        InstallLocation="C:\Program Files\Greenhouse\Greenhouse">
+    </Installer>
+    <PackageInformation
+        PackageName="Greenhouse"
+        PackageDisplayName="Greenhouse"
+        PublisherName="CN=Greenhouse"
+        PublisherDisplayName="Greenhouse"
+        Version="0.1.0.0"
+        PackageDescription="A menu bar greenhouse where your topics grow, with Claude Code built in">
+        <Capabilities>
+            <Capability Name="runFullTrust" />
+            
+        </Capabilities>
+        <Applications>
+            <Application
+                Id="io.github.edouardpagnier.greenhouse"
+                Description="A menu bar greenhouse where your topics grow, with Claude Code built in"
+                DisplayName="Greenhouse"
+                ExecutableName="greenhouse"
+                EntryPoint="Windows.FullTrustApplication">
+                
+            </Application>
+        </Applications>
+        <Resources>
+            <Resource Language="en-us" />
+        </Resources>
+        <Dependencies>
+            <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+        </Dependencies>
+        <Properties>
+            <Framework>false</Framework>
+            <DisplayName>Greenhouse</DisplayName>
+            <PublisherDisplayName>Greenhouse</PublisherDisplayName>
+            <Description>A menu bar greenhouse where your topics grow, with Claude Code built in</Description>
+            <Logo>Assets\AppIcon.png</Logo>
+        </Properties>
+    </PackageInformation>
+    <SaveLocation PackagePath="greenhouse.msix" />
+    <PackageIntegrity>
+        <CertificatePath></CertificatePath>
+    </PackageIntegrity>
+</MsixPackagingToolTemplate>

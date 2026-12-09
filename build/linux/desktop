@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Greenhouse
+Comment=A menu bar greenhouse where your topics grow, with Claude Code built in
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/greenhouse %u
+Terminal=false
+Type=Application
+Icon=greenhouse
+Categories=Utility;
+StartupWMClass=greenhouse
+
+ 
