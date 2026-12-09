@@ -17,8 +17,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 7 | Packaging: `.app`, signing and notarization notes | **Done** |
 | 8 | Daily use: open at login, confirmation before quitting, interrupted sessions, CI | **Done** |
 | 9 | Several greenhouses | **Done** |
-| 10 | Meetings: recording | Next |
-| 11 | Meetings: local transcription | To do |
+| 10 | Meetings: recording | **Done** |
+| 11 | Meetings: local transcription | Next |
 | 12 | Meetings: minutes by Claude | To do |
 
 Later, in no fixed order: morning review, search, cuttings (deriving a topic
@@ -276,21 +276,33 @@ opens the minutes and the transcript. Recording without choosing a topic
 plants one. Mostly video calls, in French or English; meetings in a room work
 too, without telling the voices apart.
 
-### Step 10: recording
+### Step 10: recording (done)
 
-Starts with a prototype, to settle before anything else: does an ad-hoc
-signed build get the system audio permission, and keep it after an update?
+Settled by a prototype on macOS 27: an ad-hoc signed build gets the microphone
+and system audio, but loses both at each update. With a self-signed
+certificate (`build/darwin/local-signing.sh`) it keeps them.
 
-- Microphone and system audio on two tracks ("me" and "the others"), without
-  a bot in the call. Core Audio process tap, which needs no screen recording
-  permission but macOS 14.2 or later: older versions do without meetings.
-- Microphone only, for meetings in a room.
-- Always visible while recording: menu bar icon, elapsed time, stop button.
-  Never starts by itself.
-- Reminder before each recording that participants must agree to it.
-- Without the permission macOS may deliver silence and no error: watch the
-  levels and warn.
-- A crash must not lose what was recorded.
+What exists:
+
+- `internal/capture`: Core Audio, the only native part. The microphone, and a
+  process tap for the system audio (macOS 14.2 or later, no screen recording
+  permission). The real-time thread only fills a ring buffer.
+- `internal/meeting`: one recording at a time, in two files, `me.wav` and
+  `others.wav` (16 kHz, mono, about 2 MB a minute each), under
+  `meetings/<topic>/<meeting>/`. A room is recorded with the microphone only.
+- When the device changes (headphones plugged in), recording goes on with the
+  new one. Silence fills the gap, so the tracks stay aligned.
+- After a crash the next launch repairs the files: at most the last moments
+  are lost. A disk error stops the recording, keeps the rest and notifies.
+- Elapsed time next to the menu bar icon, levels and Stop button in both
+  windows. Never starts by itself; reminds that everyone must agree.
+- Warnings when the microphone gives no signal, or when nothing was heard from
+  the Mac after 20 s: macOS may refuse without an error.
+- Recording from the menu bar window plants a topic. Deleting a topic deletes
+  its recordings. A topic being recorded cannot be harvested.
+
+Audio is not encrypted beyond what FileVault does, and is kept until deleted;
+step 11 deletes it once transcribed.
 
 ### Step 11: transcription
 

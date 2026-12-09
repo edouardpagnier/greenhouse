@@ -55,6 +55,13 @@ Claude Code settings disable hooks, sessions still work, without buds.
 Sort your topics into several greenhouses (work, personal…), and show one or
 all of them. Each can have its own days and hours for reminders.
 
+## Meetings
+
+Record a video call (your microphone and the sound of the Mac, macOS 14.2 or
+later) or a meeting in a room, from a topic or from the menu bar. The audio
+stays on your Mac, in Greenhouse's data folder. Tell the participants first:
+recording without their agreement is illegal in many countries.
+
 ## Quick plant
 
 Press ⌥⇧Space in any app, type a title, press Enter: the topic is planted for
