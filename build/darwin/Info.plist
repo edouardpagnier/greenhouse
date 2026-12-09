@@ -21,6 +21,8 @@
             <string>13.0.0</string>
         <key>NSHighResolutionCapable</key>
             <string>true</string>
+        <key>NSMicrophoneUsageDescription</key>
+            <string>Claude Code uses the microphone for voice dictation (/voice) in your sessions.</string>
         <key>NSHumanReadableCopyright</key>
             <string>© 2026 Edouard Pagnier</string>
     </dict>

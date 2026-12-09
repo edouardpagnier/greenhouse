@@ -211,7 +211,7 @@ tasks:
     deps:
       - task: package
     cmds:
-      - wails3 tool sign --input "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app" {{.CLI_ARGS}}
+      - wails3 tool sign --input "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app" --entitlements build/darwin/entitlements.plist {{.CLI_ARGS}}
 
   sign:notarize:
     summary: Signs and notarizes the application bundle
@@ -224,7 +224,7 @@ tasks:
     deps:
       - task: package
     cmds:
-      - wails3 tool sign --input "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app" --notarize {{.CLI_ARGS}}
+      - wails3 tool sign --input "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app" --entitlements build/darwin/entitlements.plist --notarize {{.CLI_ARGS}}
 
   release:
     summary: Builds a signed and notarized universal `.dmg`
@@ -238,7 +238,7 @@ tasks:
       vars: [IDENTITY, PROFILE]
     cmds:
       - task: package:universal
-      - wails3 tool sign --input "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app" --identity "{{.IDENTITY}}" --keychain-profile "{{.PROFILE}}" --notarize
+      - wails3 tool sign --input "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app" --entitlements build/darwin/entitlements.plist --identity "{{.IDENTITY}}" --keychain-profile "{{.PROFILE}}" --notarize
       # Not package:dmg, which would rebuild the app and lose its signature.
       - task: create:dmg
       - wails3 tool sign --input "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.dmg" --identity "{{.IDENTITY}}" --keychain-profile "{{.PROFILE}}" --notarize
