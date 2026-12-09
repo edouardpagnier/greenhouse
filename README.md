@@ -20,8 +20,8 @@ Each topic is a plant:
   **herbarium**.
 
 > Status: early development. The app skeleton (menu bar, local storage, topic
-> lifecycle) and the per-topic Claude Code terminal are in place. Hooks,
-> generated plants and reminders come next.
+> lifecycle), the per-topic Claude Code terminal and the buds are in place.
+> Generated plants and reminders come next.
 
 ## Claude Code sessions
 
@@ -40,12 +40,23 @@ Each topic has its own Claude Code session, run in a terminal inside the app:
 - a new scratch folder is a new workspace for Claude Code, which asks once
   whether you trust it.
 
+### Buds
+
+Greenhouse starts each session with a few extra
+[hooks](https://code.claude.com/docs/en/hooks), through a generated
+`--settings` file that adds to your own. They run `greenhouse hook`, which
+tells the app when Claude starts working, finishes or needs an answer. Only
+the kind of event is sent, never your prompts or Claude's answers. If your
+Claude Code settings disable hooks, sessions still work, without buds.
+
 ## Privacy and security
 
 - Everything is stored locally (`~/Library/Application Support/Greenhouse`). No
   sync, no telemetry, no network service beyond `127.0.0.1`.
 - Greenhouse never modifies your global Claude Code settings
   (`~/.claude/settings.json`); its hooks are injected per session.
+- Hook events are only accepted on `127.0.0.1`, with a random token generated
+  at each start. The token is in the environment of the session's processes.
 
 ## Requirements
 
@@ -88,6 +99,7 @@ internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories
 internal/term         pseudo-terminals (creack/pty) with a bounded scrollback
 internal/claude       Claude Code command line, environment and session lookup
+internal/hooks        hook settings, `greenhouse hook` relay and local server
 internal/session      starts or resumes a topic's session; typing tends the topic
 internal/desktop      Wails glue: windows, menu bar icon, services (the only package that imports Wails)
 frontend/             Svelte 5 + TypeScript UI

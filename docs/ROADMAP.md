@@ -10,8 +10,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 |---|---|---|
 | 1 | Skeleton: Wails v3 + Svelte, menu bar icon, windows, SQLite + migrations, topic CRUD, herbarium | **Done** |
 | 2 | Terminal: one PTY per topic + xterm.js, scratch vs chosen folder, `--session-id` / `--resume`, scrollback, resize | **Done** |
-| 3 | Hooks: local server + token, generated `--settings` file, state machine, buds in the UI | Next |
-| 4 | Plants: parameterised SVG (size, vigor, seed, bud, dormant), list and greenhouse views, demo page | To do |
+| 3 | Hooks: local server + token, generated `--settings` file, state machine, buds in the UI | **Done** |
+| 4 | Plants: parameterised SVG (size, vigor, seed, bud, dormant), list and greenhouse views, demo page | Next |
 | 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | To do |
 | 6 | Quick plant (global shortcut) and settings screen | To do |
 | 7 | Packaging: `.app`, signing and notarization notes | To do |
@@ -54,7 +54,6 @@ Left for later steps:
 
 - `Sprout.svelte` is a placeholder plant (step 4).
 - Urgency does not include wilting yet (step 4/5).
-- `Shell.SetBud` exists but is not wired (step 3).
 - The bundle is named `greenhouse.app` in lowercase (step 7).
 
 ## Step 2: terminal (done)
@@ -82,43 +81,53 @@ What exists:
 
 Left to check visually: WebGL rendering quality in WKWebView.
 
-## Step 3: hooks (next)
+## Step 3: hooks (done)
 
-Plan:
+What exists:
 
-1. Local HTTP server in the app: listens on `127.0.0.1:0`, only `POST /hook`,
-   32-byte random token generated at each start (header
-   `X-Greenhouse-Token`, constant-time comparison), `Host` header check, body
-   limited to 64 KB.
-2. Subcommand `greenhouse hook` (dispatched in `main.go` **before**
-   `desktop.Run`, because Wails takes the single-instance lock inside
-   `application.New`): reads the hook JSON on stdin and posts it with the
-   token and `GREENHOUSE_TOPIC_ID`. 2 s timeout, writes nothing to stdout,
-   always exits 0.
-3. Per-session settings file passed with `--settings` (must be passed on
-   every launch, it is not remembered by `--resume`). The file holds no
-   secret (mode 0600 in `run/`, mode 0700); port and token come from the
-   environment (`GREENHOUSE_PORT`, `GREENHOUSE_TOKEN`). Plug it in through the
-   `session.Hooks` interface, which already exists.
-4. State machine (pure, tested with the fake clock), every transition logged
-   in `events` without prompt contents:
+- `internal/hooks`, server: `127.0.0.1` on a free port, only `POST /hook`,
+  32-byte random token generated at each start (header `X-Greenhouse-Token`,
+  constant-time comparison), `Host` header check, body limited to 64 KB.
+- `internal/hooks`, relay: `greenhouse hook`, dispatched in `main.go` before
+  `desktop.Run`. 2 s for everything, prints nothing, always exits 0. It
+  forwards only the event name, the `SessionStart` source and the
+  notification type: prompts and answers never leave it.
+- One `--settings` file per topic in `run/` (0600, no secret), rewritten at
+  every launch and cleaned at startup. Port and token come from the
+  environment.
+- State machine in `domain.NextClaudeState` (pure). Every transition is
+  logged in `events` as `claude_state`, with the input that caused it:
 
    | Input | New state |
    |---|---|
-   | `SessionStart` | `idle` |
+   | `SessionStart` | `idle` (unchanged after a compaction, which happens mid-turn) |
    | `UserPromptSubmit` | `running` |
-   | `Stop` | `done_unread`, or `idle` if the topic is in the foreground |
-   | `Notification` `permission_prompt` / `elicitation_dialog` | `waiting_input` |
-   | `Notification` `idle_prompt` | unchanged |
+   | `Stop`, `StopFailure` (API error) | `done_unread`, or `idle` if the topic is in the foreground |
+   | `Notification` `permission_prompt` / `elicitation_dialog` / `elicitation_url_dialog` | `waiting_input` |
+   | `Notification` `idle_prompt` | unchanged (not subscribed) |
    | typing while `waiting_input` | `running` |
    | focusing a `done_unread` topic | `idle` |
    | `SessionEnd` or process exit | `none` |
 
-5. UI: bud on the topic, bud indicator on the menu bar icon, urgency sort
-   `waiting_input` > `done_unread` > overdue > wilting > rest.
+- Foreground = the main window has the focus and displays the topic.
+- Typing excludes what xterm.js sends by itself (focus and mouse reports,
+  replies to queries): selecting a topic is not an answer.
+- States left by a crash are reset at startup; events of a session that
+  ended are ignored.
+- UI: bud on the topic and on the menu bar icon, urgency sort
+  `waiting_input` > `done_unread` > overdue > rest.
 
-To verify with a real Claude Code run: hooks from `--settings` add to the
-user's own hooks instead of replacing them (check with `/hooks`).
+Checked with real Claude Code sessions: hooks from `--settings` add to those
+of a project's settings; permission prompts and Claude's own questions
+(`AskUserQuestion`) both lead to `waiting_input`, about 6 s after they appear
+(Claude Code's own delay).
+
+Known limits:
+
+- Claude Code runs no `Stop` hook when the user interrupts it or refuses a
+  permission with Esc: the topic stays `running` until the next prompt.
+- `disableAllHooks` or a managed `allowManagedHooksOnly` in the user's Claude
+  Code settings means no buds.
 
 ## Step 4: plants
 

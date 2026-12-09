@@ -17,7 +17,9 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/hooks"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/store"
@@ -70,7 +72,23 @@ func Run(assets fs.FS) error {
 	pub := &lazyPublisher{}
 	g := garden.New(st, clock.Real{}, p, pub, logger)
 
-	var shell *Shell
+	var (
+		shell    *Shell
+		sessions *session.Service
+	)
+	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput) {
+		sessions.HookEvent(ctx, topicID, in)
+	}, logger)
+	if err != nil {
+		return err
+	}
+	defer hookServer.Close()
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate the greenhouse binary: %w", err)
+	}
+	injector := &hooks.Injector{Dir: p.RunDir(), Executable: exe, Env: hookServer.Env}
+
 	terms := term.NewManager(scrollbackBytes, term.Callbacks{
 		Output: func(key string, offset int64, data []byte) {
 			if shell != nil {
@@ -78,6 +96,7 @@ func Run(assets fs.FS) error {
 			}
 		},
 		Exit: func(key string, code int) {
+			sessions.Exited(ctx, key)
 			if shell != nil {
 				shell.app.Event.Emit(EventTermExit, TermExit{TopicID: key, Code: code})
 			}
@@ -85,10 +104,11 @@ func Run(assets fs.FS) error {
 	}, logger)
 	launcher := claude.NewLauncher()
 	claudeDir := claude.ConfigDir(os.Environ())
-	sessions := session.New(session.Config{
+	sessions = session.New(session.Config{
 		Garden:        g,
 		Terminals:     terms,
 		Launcher:      launcher,
+		Hooks:         injector,
 		SessionExists: func(id string) bool { return claude.SessionExists(claudeDir, id) },
 		Log:           logger,
 	})
@@ -126,7 +146,16 @@ func Run(assets fs.FS) error {
 		},
 	})
 
-	shell = newShell(app)
+	// From here on this is the only instance (a second one exits in
+	// application.New): what a previous run left can be cleared.
+	if err := injector.Clean(); err != nil {
+		logger.Warn("remove old settings files", "err", err)
+	}
+	if err := g.ResetClaudeStates(ctx); err != nil {
+		return fmt.Errorf("reset claude states: %w", err)
+	}
+
+	shell = newShell(app, g, sessions)
 	pub.shell = shell
 	topics.shell = shell
 	appSvc.shell = shell

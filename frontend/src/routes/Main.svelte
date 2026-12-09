@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { Events } from '@wailsio/runtime'
-  import { EVENT_OPEN_TOPIC, TopicService } from '../lib/api'
+  import { AppService, EVENT_OPEN_TOPIC, TopicService } from '../lib/api'
   import { topics } from '../lib/topics.svelte'
   import { terminals } from '../lib/terminals.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
@@ -20,6 +20,15 @@
     // Opening a topic counts as tending it.
     TopicService.Tend(id).catch(() => {})
   }
+
+  // The backend needs to know what is on screen: Claude finishing in the
+  // topic being looked at leaves no bud. Calls are chained to stay in order.
+  let shown = $derived(view === 'greenhouse' && current?.status === 'active' ? current.id : '')
+  let reported: Promise<unknown> = Promise.resolve()
+  $effect(() => {
+    const id = shown
+    reported = reported.then(() => AppService.ShowingTopic(id)).catch(() => {})
+  })
 
   // Terminal views of harvested topics are released.
   $effect(() => {

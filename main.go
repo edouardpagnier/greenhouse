@@ -5,17 +5,22 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
 
 	"github.com/edouardpagnier/greenhouse/internal/desktop"
+	"github.com/edouardpagnier/greenhouse/internal/hooks"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
-	// Subcommands (such as the Claude Code hook relay, added later) must be
-	// dispatched here, before the desktop app starts: Wails takes the
-	// single-instance lock in application.New.
+	// Subcommands are dispatched before the desktop app starts: Wails takes
+	// the single-instance lock in application.New.
+	if len(os.Args) > 1 && os.Args[1] == hooks.Subcommand {
+		hooks.Relay(os.Stdin, os.Getenv, hooks.RelayTimeout)
+		return // always exit 0: a failing hook would disturb Claude Code
+	}
 
 	if err := desktop.Run(assets); err != nil {
 		log.Fatal(err)

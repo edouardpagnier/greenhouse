@@ -1,10 +1,15 @@
 package desktop
 
 import (
+	"context"
 	"os"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/session"
 )
 
 // Event names shared with the frontend.
@@ -25,10 +30,20 @@ type Shell struct {
 	icon *application.SystemTray
 
 	plainIcon, budIcon []byte
+
+	garden     *garden.Garden
+	sessions   *session.Service
+	budChanged chan struct{} // capacity 1: coalesces icon refreshes
+
+	foregroundMu sync.Mutex
+	shownTopic   string // topic displayed in the main window, focused or not
 }
 
-func newShell(app *application.App) *Shell {
-	s := &Shell{app: app, plainIcon: trayIconPNG(false), budIcon: trayIconPNG(true)}
+func newShell(app *application.App, g *garden.Garden, sessions *session.Service) *Shell {
+	s := &Shell{
+		app: app, plainIcon: trayIconPNG(false), budIcon: trayIconPNG(true),
+		garden: g, sessions: sessions, budChanged: make(chan struct{}, 1),
+	}
 
 	s.main = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
@@ -48,6 +63,10 @@ func newShell(app *application.App) *Shell {
 		s.main.Hide()
 		e.Cancel()
 	})
+
+	// Claude finishing in the topic under the user's eyes leaves no bud.
+	s.main.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { s.refreshForeground() })
+	s.main.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.refreshForeground() })
 
 	s.tray = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:            "tray",
@@ -78,7 +97,44 @@ func newShell(app *application.App) *Shell {
 	s.icon.SetTooltip("Greenhouse")
 	s.icon.SetMenu(menu)
 	s.icon.AttachWindow(s.tray).WindowOffset(5)
+	go s.watchBud()
 	return s
+}
+
+// ShowTopic records which topic the main window displays ("" for none).
+func (s *Shell) ShowTopic(id string) {
+	s.foregroundMu.Lock()
+	s.shownTopic = id
+	s.foregroundMu.Unlock()
+	s.refreshForeground()
+}
+
+// refreshForeground works out which topic the user is looking at. It asks
+// the window rather than trusting the event: Wails runs listeners
+// concurrently, so quick focus changes may be reported out of order.
+func (s *Shell) refreshForeground() {
+	s.foregroundMu.Lock()
+	defer s.foregroundMu.Unlock()
+	id := ""
+	if s.main.IsFocused() {
+		id = s.shownTopic
+	}
+	s.sessions.SetForeground(context.Background(), id)
+}
+
+// watchBud keeps the menu bar icon in line with the topics. It has its own
+// goroutine because changing the icon waits for the main thread, which on
+// quit waits for the sessions to end, and those report a topic change.
+func (s *Shell) watchBud() {
+	shown := false
+	for range s.budChanged {
+		bud, err := s.garden.HasBud(context.Background())
+		if err != nil || bud == shown {
+			continue
+		}
+		s.SetBud(bud)
+		shown = bud
+	}
 }
 
 // ShowMain brings the main window to the front.
@@ -107,6 +163,10 @@ func (s *Shell) SetBud(on bool) {
 // TopicsChanged implements garden.Publisher.
 func (s *Shell) TopicsChanged() {
 	s.app.Event.Emit(EventTopicsChanged)
+	select {
+	case s.budChanged <- struct{}{}:
+	default: // a refresh is already due
+	}
 }
 
 func (s *Shell) pickFolder() (string, error) {
