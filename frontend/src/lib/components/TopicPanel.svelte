@@ -3,6 +3,7 @@
   import { TopicService, type TopicPatch, type TopicView } from '../api'
   import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, tomorrowMorning } from '../format'
   import Sprout from './Sprout.svelte'
+  import TopicTerminal from './TopicTerminal.svelte'
 
   let { topic }: { topic: TopicView } = $props()
 
@@ -21,6 +22,7 @@
       editingId = topic.id
       title = topic.title
       notes = topic.notes
+      showNotes = topic.notes.trim() !== ''
       error = ''
     }
   })
@@ -138,7 +140,7 @@
       </div>
     </div>
     {#if topic.hasSession}
-      <p class="faint hint">Changing the folder starts a new Claude session (sessions are stored per folder).</p>
+      <p class="faint hint">Changing the folder ends the current Claude session and starts a new one (sessions are stored per folder).</p>
     {/if}
   {/if}
 
@@ -157,9 +159,9 @@
     {/if}
   </section>
 
-  <section class="terminal-placeholder">
-    <p class="faint">The Claude Code terminal for this topic arrives in step 2.</p>
-  </section>
+  {#if topic.status === 'active'}
+    <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} />
+  {/if}
 
   {#if topic.status === 'active'}
     <footer>
@@ -197,17 +199,8 @@
   .fields span:first-child { color: var(--text-soft); }
   .folder code { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
   .hint { margin: -6px 0 0; font-size: 11px; }
-  .notes textarea { width: 100%; min-height: 90px; resize: vertical; margin-top: 4px; font-family: var(--font); }
+  .notes textarea { width: 100%; min-height: 70px; max-height: 30vh; resize: vertical; margin-top: 4px; font-family: var(--font); }
   .toggle { padding-left: 0; color: var(--text-soft); }
-  .terminal-placeholder {
-    flex: 1;
-    min-height: 120px;
-    display: grid;
-    place-items: center;
-    border: 1px dashed var(--line);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-  }
   footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .snooze { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .error { margin: 0; color: var(--sun); }

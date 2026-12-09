@@ -4,6 +4,7 @@
   import { Events } from '@wailsio/runtime'
   import { EVENT_OPEN_TOPIC, TopicService } from '../lib/api'
   import { topics } from '../lib/topics.svelte'
+  import { terminals } from '../lib/terminals.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
   import TopicPanel from '../lib/components/TopicPanel.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
@@ -19,6 +20,11 @@
     // Opening a topic counts as tending it.
     TopicService.Tend(id).catch(() => {})
   }
+
+  // Terminal views of harvested topics are released.
+  $effect(() => {
+    if (topics.loaded) terminals.retain(new Set(topics.active.map((t) => t.id)))
+  })
 
   onMount(() =>
     Events.On(EVENT_OPEN_TOPIC, (ev: { data: string }) => {

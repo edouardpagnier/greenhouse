@@ -1,0 +1,275 @@
+// One xterm.js instance per topic, kept alive while the app runs so that
+// switching topics is instant. Output streams in through Wails events; a
+// snapshot from the backend rebuilds a view after a reload.
+import { Terminal, type ITheme } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import { WebglAddon } from '@xterm/addon-webgl'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import '@xterm/xterm/css/xterm.css'
+import { Browser, Clipboard, Events } from '@wailsio/runtime'
+import { TerminalService, EVENT_TERM_DATA, EVENT_TERM_EXIT, type TermState } from './api'
+import { fromBase64, InputQueue, newPart, toBase64 } from './termstream'
+
+const light: ITheme = {
+  background: '#fbf9f4',
+  foreground: '#2d2a24',
+  cursor: '#4f8a4b',
+  cursorAccent: '#fbf9f4',
+  selectionBackground: '#4f8a4b40',
+  black: '#2d2a24', red: '#b0563f', green: '#4f8a4b', yellow: '#a87a22',
+  blue: '#46709a', magenta: '#9c5a7d', cyan: '#3f8584', white: '#d8d2c6',
+  brightBlack: '#8a8374', brightRed: '#c46a52', brightGreen: '#5f9d5a', brightYellow: '#c0902f',
+  brightBlue: '#5a86b0', brightMagenta: '#b06f92', brightCyan: '#4f9a98', brightWhite: '#f2eee6',
+}
+
+const dark: ITheme = {
+  background: '#171815',
+  foreground: '#e9e6de',
+  cursor: '#8cc47f',
+  cursorAccent: '#171815',
+  selectionBackground: '#8cc47f40',
+  black: '#2a2c27', red: '#d98a73', green: '#8cc47f', yellow: '#e0b65e',
+  blue: '#86a9cf', magenta: '#cf98b6', cyan: '#7dc0bc', white: '#d6d2c8',
+  brightBlack: '#6c685e', brightRed: '#eaa38d', brightGreen: '#a6d79a', brightYellow: '#ecc97f',
+  brightBlue: '#a2c0e0', brightMagenta: '#e0b0ca', brightCyan: '#9ad3cf', brightWhite: '#f4f1ea',
+}
+
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
+const currentTheme = () => (darkQuery.matches ? dark : light)
+
+export class TopicTerminal {
+  readonly topicId: string
+  readonly element: HTMLDivElement
+  running = $state(false)
+  /** A process ran (or runs) for this topic since the app started. */
+  started = $state(false)
+  exitCode = $state(0)
+  busy = $state(false)
+  error = $state('')
+
+  #term: Terminal
+  #fit = new FitAddon()
+  #have = 0
+  #synced = false
+  #pending: { offset: number; data: Uint8Array }[] = []
+  #opened = false
+  #input: InputQueue
+  #resizeTimer: ReturnType<typeof setTimeout> | undefined
+  #lastSize = ''
+
+  constructor(topicId: string) {
+    this.topicId = topicId
+    this.element = document.createElement('div')
+    this.element.className = 'xterm-host'
+    this.#term = new Terminal({
+      fontFamily: '"SF Mono", ui-monospace, Menlo, monospace',
+      fontSize: 12.5,
+      lineHeight: 1.15,
+      cursorBlink: true,
+      scrollback: 5000,
+      allowProposedApi: true,
+      theme: currentTheme(),
+      // Option stays a compose key: it types | [ ] { } ~ on many layouts.
+      macOptionIsMeta: false,
+      macOptionClickForcesSelection: true,
+    })
+    this.#term.loadAddon(this.#fit)
+    this.#term.loadAddon(new WebLinksAddon((_e, uri) => void Browser.OpenURL(uri)))
+    this.#input = new InputQueue((text) => TerminalService.Input(this.topicId, text))
+    this.#term.onData((d) => this.#input.push(d))
+    this.#term.onBinary((d) => {
+      const b = new Uint8Array(d.length)
+      for (let i = 0; i < d.length; i++) b[i] = d.charCodeAt(i) & 0xff
+      void TerminalService.InputBinary(this.topicId, toBase64(b)).catch(() => {})
+    })
+    this.#term.attachCustomKeyEventHandler((e) => this.#onKey(e))
+  }
+
+  /** Mounts the view into a container. The same element moves between containers. */
+  mount(container: HTMLElement): void {
+    container.appendChild(this.element)
+    if (!this.#opened) {
+      this.#term.open(this.element)
+      this.#opened = true
+      try {
+        const webgl = new WebglAddon()
+        webgl.onContextLoss(() => webgl.dispose()) // fall back to the DOM renderer
+        this.#term.loadAddon(webgl)
+      } catch {
+        // No WebGL2: the DOM renderer is used.
+      }
+    }
+    this.fit()
+  }
+
+  /** Loads what the backend has (after a reload, or on first display). */
+  async sync(): Promise<void> {
+    if (this.#synced) return
+    try {
+      this.#apply(await TerminalService.Attach(this.topicId))
+    } catch (e) {
+      this.error = String(e)
+    }
+  }
+
+  /** Starts or resumes the topic's Claude Code session. */
+  async start(): Promise<void> {
+    if (this.busy || this.running) return
+    this.busy = true
+    this.error = ''
+    try {
+      this.fit()
+      const st = await TerminalService.Open(this.topicId, this.#term.cols, this.#term.rows)
+      this.#apply(st)
+      this.#term.focus()
+    } catch (e) {
+      this.error = String(e)
+    } finally {
+      this.busy = false
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.busy = true
+    try {
+      await TerminalService.Stop(this.topicId)
+    } finally {
+      this.busy = false
+    }
+  }
+
+  focus(): void {
+    this.#term.focus()
+  }
+
+  fit(): void {
+    if (!this.#opened || !this.element.isConnected || this.element.clientWidth === 0) return
+    try {
+      this.#fit.fit()
+    } catch {
+      return
+    }
+    const size = `${this.#term.cols}x${this.#term.rows}`
+    if (size === this.#lastSize) return
+    this.#lastSize = size
+    clearTimeout(this.#resizeTimer)
+    this.#resizeTimer = setTimeout(() => {
+      if (this.running) void TerminalService.Resize(this.topicId, this.#term.cols, this.#term.rows).catch(() => {})
+    }, 80)
+  }
+
+  setTheme(theme: ITheme): void {
+    this.#term.options.theme = theme
+  }
+
+  dispose(): void {
+    clearTimeout(this.#resizeTimer)
+    this.#term.dispose()
+    this.element.remove()
+  }
+
+  onData(offset: number, b64: string | null): void {
+    const data = fromBase64(b64)
+    if (!this.#synced) {
+      this.#pending.push({ offset, data })
+      return
+    }
+    this.#write(offset, data)
+  }
+
+  onExit(code: number): void {
+    this.running = false
+    this.exitCode = code
+    this.#term.write('\r\n\x1b[2m— session ended —\x1b[0m\r\n')
+  }
+
+  #apply(st: TermState): void {
+    this.running = st.running
+    this.started = st.exists
+    this.exitCode = st.exitCode
+    if (!this.#synced) {
+      this.#synced = true
+      this.#have = st.offset
+      this.#write(st.offset, fromBase64(st.data))
+      for (const p of this.#pending) this.#write(p.offset, p.data)
+      this.#pending = []
+    }
+  }
+
+  #write(offset: number, data: Uint8Array): void {
+    const part = newPart(this.#have, offset, data)
+    if (!part) return
+    this.#have = offset + data.length
+    this.#term.write(part)
+  }
+
+  /** Clipboard and newline shortcuts. Returning false stops xterm from handling the key. */
+  #onKey(e: KeyboardEvent): boolean {
+    if (e.type !== 'keydown') return true
+    const cmd = e.metaKey && !e.ctrlKey && !e.altKey
+    if (cmd && e.key === 'c') {
+      if (this.#term.hasSelection()) void Clipboard.SetText(this.#term.getSelection())
+      e.preventDefault()
+      return false
+    }
+    if (cmd && e.key === 'v') {
+      e.preventDefault()
+      void Clipboard.Text().then((t) => t && this.#term.paste(t))
+      return false
+    }
+    if (cmd && e.key === 'a') {
+      e.preventDefault()
+      this.#term.selectAll()
+      return false
+    }
+    if (e.metaKey) return false // leave other ⌘ shortcuts to the app
+    if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey) {
+      // Newline without sending, as Claude Code's terminal setup does.
+      e.preventDefault()
+      this.#input.push('\x1b\r')
+      return false
+    }
+    return true
+  }
+}
+
+class Terminals {
+  #entries = new Map<string, TopicTerminal>()
+  #listening = false
+
+  get(topicId: string): TopicTerminal {
+    this.#listen()
+    let t = this.#entries.get(topicId)
+    if (!t) {
+      t = new TopicTerminal(topicId)
+      this.#entries.set(topicId, t)
+    }
+    return t
+  }
+
+  /** Drops the views of topics that left the greenhouse. */
+  retain(topicIds: Set<string>): void {
+    for (const [id, t] of this.#entries) {
+      if (!topicIds.has(id)) {
+        t.dispose()
+        this.#entries.delete(id)
+      }
+    }
+  }
+
+  #listen(): void {
+    if (this.#listening) return
+    this.#listening = true
+    Events.On(EVENT_TERM_DATA, (ev: { data: { topicId: string; offset: number; data: string | null } }) => {
+      this.#entries.get(ev.data.topicId)?.onData(ev.data.offset, ev.data.data)
+    })
+    Events.On(EVENT_TERM_EXIT, (ev: { data: { topicId: string; code: number } }) => {
+      this.#entries.get(ev.data.topicId)?.onExit(ev.data.code)
+    })
+    darkQuery.addEventListener('change', () => {
+      for (const t of this.#entries.values()) t.setTheme(currentTheme())
+    })
+  }
+}
+
+export const terminals = new Terminals()

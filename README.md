@@ -19,9 +19,26 @@ Each topic is a plant:
 - **Dormant** topics are snoozed on purpose; **harvested** topics go to the
   **herbarium**.
 
-> Status: early development. Step 1 of the MVP (app skeleton, menu bar,
-> local storage, topic lifecycle) is in place. The Claude Code terminal, hooks,
+> Status: early development. The app skeleton (menu bar, local storage, topic
+> lifecycle) and the per-topic Claude Code terminal are in place. Hooks,
 > generated plants and reminders come next.
+
+## Claude Code sessions
+
+Each topic has its own Claude Code session, run in a terminal inside the app:
+
+- the first start runs `claude --session-id <uuid>` in the topic's folder
+  (a folder you choose, or the topic's own scratch folder under
+  `~/Library/Application Support/Greenhouse/scratch/<topic-id>/`);
+- later starts run `claude --resume <uuid>` in the same folder. Claude Code
+  stores sessions per working directory, so changing a topic's folder starts a
+  new session;
+- the process keeps running when you switch topics or close the window; *End
+  session* stops it, and quitting Greenhouse hangs up every session;
+- `claude` and your `PATH` are resolved once from your login shell, so tools
+  installed through your shell profile are available to Claude Code;
+- a new scratch folder is a new workspace for Claude Code, which asks once
+  whether you trust it.
 
 ## Privacy and security
 
@@ -69,12 +86,16 @@ internal/domain       core types (topic, horizon, Claude state), pure
 internal/garden       topic lifecycle: plant, tend, snooze, harvest, purge
 internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories
+internal/term         pseudo-terminals (creack/pty) with a bounded scrollback
+internal/claude       Claude Code command line, environment and session lookup
+internal/session      starts or resumes a topic's session; typing tends the topic
 internal/desktop      Wails glue: windows, menu bar icon, services (the only package that imports Wails)
 frontend/             Svelte 5 + TypeScript UI
 ```
 
-Platform-specific code is confined to `internal/desktop` so that a Windows port
-remains possible.
+Platform-specific code is confined to `internal/desktop` and to the
+`_unix.go` files of `internal/term`, so that a Windows port (ConPTY) remains
+possible.
 
 ## License
 
