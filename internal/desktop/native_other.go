@@ -1,0 +1,10 @@
+//go:build !darwin
+
+package desktop
+
+func watchLaunch() {}
+
+func launchedAtLogin() bool { return false }
+
+// confirm is not implemented here yet: it accepts.
+func confirm(title, text, action string) bool { return true }

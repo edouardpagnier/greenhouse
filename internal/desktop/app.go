@@ -122,6 +122,7 @@ func Run(assets fs.FS) error {
 	appSvc := &AppService{}
 	settings := &SettingsService{garden: g, log: logger}
 
+	watchLaunch()
 	app := application.New(application.Options{
 		Name:        "Greenhouse",
 		Description: "A menu bar greenhouse where your topics grow, with Claude Code built in",
@@ -143,6 +144,7 @@ func Run(assets fs.FS) error {
 		// Hang up every Claude Code session on quit; conversations are
 		// stored by Claude Code and resume on the next open.
 		OnShutdown: func() { terms.StopAll(2 * time.Second) },
+		ShouldQuit: func() bool { return confirmQuit(terms.RunningCount()) },
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: BundleID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
@@ -170,6 +172,7 @@ func Run(assets fs.FS) error {
 
 	reminders := &remind.Scheduler{Garden: g, Notifier: shell.notifier, Foreground: sessions.Foreground, Log: logger}
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go shell.start()
 		go shell.notifier.start(app.Context())
 		go reminders.Run(app.Context())
 		go func() {

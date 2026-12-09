@@ -35,6 +35,8 @@ type SettingsStatus struct {
 	NotificationsAllowed bool `json:"notificationsAllowed"`
 	// ShortcutActive is false when the shortcut could not be registered.
 	ShortcutActive bool `json:"shortcutActive"`
+	// OpenAtLogin is kept by the system, where the user can change it too.
+	OpenAtLogin bool `json:"openAtLogin"`
 }
 
 func toSettingsView(p prefs.Prefs) SettingsView {
@@ -78,10 +80,31 @@ func (s *SettingsService) Defaults() SettingsView { return toSettingsView(prefs.
 
 // Status tells whether the system lets the settings take effect.
 func (s *SettingsService) Status() SettingsStatus {
+	login, err := s.shell.app.Autostart.IsEnabled()
+	if err != nil {
+		s.log.Warn("read login item", "err", err)
+	}
 	return SettingsStatus{
 		NotificationsAllowed: s.shell.notifier.allowed(),
 		ShortcutActive:       s.shell.quick.active() != "",
+		OpenAtLogin:          login,
 	}
+}
+
+// SetOpenAtLogin adds or removes Greenhouse from the login items.
+func (s *SettingsService) SetOpenAtLogin(on bool) error {
+	login := s.shell.app.Autostart
+	if !on {
+		return login.Disable()
+	}
+	if err := login.Enable(); err != nil {
+		s.log.Warn("add login item", "err", err)
+		return errors.New("macOS refused. Allow Greenhouse in System Settings › General › Login Items")
+	}
+	if ok, err := login.IsEnabled(); err != nil || !ok {
+		return errors.New("allow Greenhouse in System Settings › General › Login Items")
+	}
+	return nil
 }
 
 // Save validates, applies and stores the settings. On error nothing changes.

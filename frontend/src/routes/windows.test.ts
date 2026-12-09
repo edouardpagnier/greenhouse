@@ -12,7 +12,7 @@ const { backend, listeners } = vi.hoisted(() => ({
       Plant: vi.fn(async () => ({ id: 'new' })),
     },
     AppService: { ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
-    SettingsService: { Get: vi.fn(), Status: vi.fn(), Save: vi.fn(), Defaults: vi.fn() },
+    SettingsService: { Get: vi.fn(), Status: vi.fn(), Save: vi.fn(), Defaults: vi.fn(), SetOpenAtLogin: vi.fn() },
   },
 }))
 vi.mock('../lib/api', () => ({
@@ -87,7 +87,7 @@ beforeEach(() => {
   saved = { ...defaults }
   backend.TopicService.Active.mockResolvedValue([topic])
   backend.SettingsService.Get.mockImplementation(async () => ({ ...saved }))
-  backend.SettingsService.Status.mockResolvedValue({ notificationsAllowed: true, shortcutActive: true })
+  backend.SettingsService.Status.mockResolvedValue({ notificationsAllowed: true, shortcutActive: true, openAtLogin: false })
   backend.SettingsService.Defaults.mockResolvedValue({ ...defaults })
   backend.SettingsService.Save.mockImplementation(async (v: SettingsView) => void (saved = v))
 })
@@ -131,6 +131,24 @@ it('saves settings as they change', async () => {
   expect(saved).toEqual({ ...defaults, wiltToday: 180, doneAfterMinutes: 25 })
   await click('Restore defaults')
   expect(saved).toEqual(defaults)
+})
+
+it('opens at login on request, and tells when macOS refuses', async () => {
+  let login = false
+  backend.SettingsService.Status.mockImplementation(async () => ({ notificationsAllowed: true, shortcutActive: true, openAtLogin: login }))
+  backend.SettingsService.SetOpenAtLogin.mockImplementation(async (on: boolean) => void (login = on))
+  await open(Main)
+  await click('Settings')
+  const box = () => document.querySelector<HTMLInputElement>('.settings input[type="checkbox"]')!
+  expect(box().checked).toBe(false)
+  box().click()
+  await settle()
+  expect([login, box().checked]).toEqual([true, true])
+  backend.SettingsService.SetOpenAtLogin.mockRejectedValueOnce(new Error('allow it first'))
+  box().click()
+  await settle()
+  expect(document.querySelector('[role="alert"]')!.textContent).toBe('allow it first')
+  expect(box().checked).toBe(true)
 })
 
 it('records a shortcut', async () => {

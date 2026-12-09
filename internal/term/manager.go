@@ -227,6 +227,23 @@ func (m *Manager) Running(key string) bool {
 	return t.running
 }
 
+// RunningCount returns how many processes are alive.
+func (m *Manager) RunningCount() int {
+	m.mu.Lock()
+	keys := make([]string, 0, len(m.terms))
+	for k := range m.terms {
+		keys = append(keys, k)
+	}
+	m.mu.Unlock()
+	n := 0
+	for _, k := range keys {
+		if m.Running(k) {
+			n++
+		}
+	}
+	return n
+}
+
 // Stop asks the process group to hang up (SIGHUP, as when a terminal window
 // closes), then kills it if it is still alive after grace. It returns once
 // the process has ended.

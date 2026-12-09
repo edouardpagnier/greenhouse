@@ -40,6 +40,17 @@
     await load()
   }
 
+  async function setOpenAtLogin(on: boolean) {
+    try {
+      await SettingsService.SetOpenAtLogin(on)
+      error = ''
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+      revision++
+    }
+    await load()
+  }
+
   async function restoreDefaults() {
     try {
       await save(await SettingsService.Defaults())
@@ -101,6 +112,15 @@
 
   {#if settings}
     {#key revision}
+      <section>
+        <h3>General</h3>
+        <label class="row">
+          <span>Open at login</span>
+          <input type="checkbox" checked={status?.openAtLogin ?? false} onchange={(e) => setOpenAtLogin(e.currentTarget.checked)} />
+        </label>
+        <p class="hint">In the menu bar, without a window. Reminders need Greenhouse to be running.</p>
+      </section>
+
       <section>
         <h3>Quick plant</h3>
         <div class="row">

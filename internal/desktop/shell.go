@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -57,6 +58,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 		MinWidth:  720,
 		MinHeight: 480,
 		URL:       "/",
+		Hidden:    true, // see start
 		Mac: application.MacWindow{
 			InvisibleTitleBarHeight: 38,
 			TitleBar:                application.MacTitleBarHiddenInset,
@@ -156,6 +158,20 @@ func (s *Shell) watchBud() {
 		}
 		s.SetBud(bud)
 		shown = bud
+	}
+}
+
+// start opens the main window with the app, except at login: Greenhouse then
+// stays in the menu bar.
+func (s *Shell) start() {
+	if !launchedAtLogin() {
+		s.ShowMain()
+		return
+	}
+	// Wails puts the app in the Dock at about the same time: have the last word.
+	time.Sleep(time.Second)
+	if !s.main.IsVisible() {
+		setDockIcon(false)
 	}
 }
 
