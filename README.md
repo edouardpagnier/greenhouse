@@ -1,59 +1,81 @@
-# Welcome to Your New Wails3 Project!
+# Greenhouse
 
-Congratulations on generating your Wails3 application! This README will guide you through the next steps to get your project up and running.
+A macOS menu bar app where the topics you juggle grow like plants, each with its
+own [Claude Code](https://code.claude.com) session.
 
-## Getting Started
+When you work on many things in parallel it is easy to lose threads: a Claude
+conversation started and forgotten, a topic left aside for too long. Greenhouse
+keeps every open thread **visible** and **nudges you at the right time**, without
+becoming noise you learn to ignore.
 
-1. Navigate to your project directory in the terminal.
+Each topic is a plant:
 
-2. To run your application in development mode, use the following command:
+- **Size is age.** A seed grows into a sprout, a plant, a shrub and a small tree
+  as the topic gets older, whatever you do with it.
+- **Vigor is attention.** A topic you tend stays green and upright; a topic left
+  aside slowly pales and droops. It perks up again as soon as you come back to it.
+  It never dies.
+- **A bud** appears when Claude has finished or is waiting for your answer.
+- **Dormant** topics are snoozed on purpose; **harvested** topics go to the
+  **herbarium**.
 
-   ```
-   wails3 dev
-   ```
+> Status: early development. Step 1 of the MVP (app skeleton, menu bar,
+> local storage, topic lifecycle) is in place. The Claude Code terminal, hooks,
+> generated plants and reminders come next.
 
-   This will start your application and enable hot-reloading for both frontend and backend changes.
+## Privacy and security
 
-3. To build your application for production, use:
+- Everything is stored locally (`~/Library/Application Support/Greenhouse`). No
+  sync, no telemetry, no network service beyond `127.0.0.1`.
+- Greenhouse never modifies your global Claude Code settings
+  (`~/.claude/settings.json`); its hooks are injected per session.
 
-   ```
-   wails3 build
-   ```
+## Requirements
 
-   This will create a production-ready executable in the `build` directory.
+- macOS 12 or later
+- [Go](https://go.dev/dl/) 1.26 or later
+- [Node.js](https://nodejs.org/) 20 or later with npm
+- [Wails v3 CLI](https://v3.wails.io): `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
+  (make sure `$(go env GOPATH)/bin` is on your `PATH`)
+- [Claude Code](https://code.claude.com) installed and signed in (`claude` on your `PATH`)
 
-## Exploring Wails3 Features
+## Development
 
-Now that you have your project set up, it's time to explore the features that Wails3 offers:
+```sh
+wails3 dev          # run with hot reload
+go test ./...       # backend tests
+cd frontend && npm test   # frontend unit tests
+```
 
-1. **Check out the examples**: The best way to learn is by example. Visit the `examples` directory in the `v3/examples` directory to see various sample applications.
+Set `GREENHOUSE_DATA_DIR=/some/dir` to use a separate data directory (handy to
+keep development data away from your real greenhouse).
 
-2. **Run an example**: To run any of the examples, navigate to the example's directory and use:
+## Build
 
-   ```
-   go run .
-   ```
+```sh
+wails3 build        # binary in bin/
+wails3 package      # macOS .app bundle in bin/ (ad-hoc signed)
+```
 
-   Note: Some examples may be under development during the alpha phase.
+Native notifications need a signed (and, for distribution, notarized) app
+bundle. Notes on signing will be added with the packaging step.
 
-3. **Explore the documentation**: Visit the [Wails3 documentation](https://v3.wails.io/) for in-depth guides and API references.
+## Project layout
 
-4. **Join the community**: Have questions or want to share your progress? Join the [Wails Discord](https://discord.gg/JDdSxwjhGf) or visit the [Wails discussions on GitHub](https://github.com/wailsapp/wails/discussions).
+```
+main.go               entry point (subcommands are dispatched before the app starts)
+internal/clock        injectable time source
+internal/domain       core types (topic, horizon, Claude state), pure
+internal/garden       topic lifecycle: plant, tend, snooze, harvest, purge
+internal/store        SQLite (modernc.org/sqlite) with versioned migrations
+internal/paths        data, scratch and runtime directories
+internal/desktop      Wails glue: windows, menu bar icon, services (the only package that imports Wails)
+frontend/             Svelte 5 + TypeScript UI
+```
 
-## Project Structure
+Platform-specific code is confined to `internal/desktop` so that a Windows port
+remains possible.
 
-Take a moment to familiarize yourself with your project structure:
+## License
 
-- `frontend/`: Contains your frontend code (HTML, CSS, JavaScript/TypeScript)
-- `main.go`: The entry point of your Go backend
-- `app.go`: Define your application structure and methods here
-- `wails.json`: Configuration file for your Wails project
-
-## Next Steps
-
-1. Modify the frontend in the `frontend/` directory to create your desired UI.
-2. Add backend functionality in `main.go`.
-3. Use `wails3 dev` to see your changes in real-time.
-4. When ready, build your application with `wails3 build`.
-
-Happy coding with Wails3! If you encounter any issues or have questions, don't hesitate to consult the documentation or reach out to the Wails community.
+[MIT](LICENSE)
