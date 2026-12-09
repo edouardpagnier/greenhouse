@@ -1,9 +1,9 @@
 # Greenhouse roadmap
 
-The plan for the MVP, what is done, what remains, and the decisions taken on
+The plan, what is done, what remains, and the decisions taken on
 the way. Updated at the end of each step, in the same commit.
 
-The MVP is built in seven steps. Each step ends with a stop: what works, how
+Steps 1 to 7 are the MVP. Each step ends with a stop: what works, how
 to test it, what remains, and a go from the maintainer before the next one.
 
 | Step | Scope | Status |
@@ -15,10 +15,16 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | **Done** |
 | 6 | Quick plant (global shortcut) and settings screen | **Done** |
 | 7 | Packaging: `.app`, signing and notarization notes | **Done** |
+| 8 | Daily use: open at login, confirmation before quitting, interrupted sessions, CI | Next |
+| 9 | Several greenhouses | To do |
+| 10 | Meetings: recording | To do |
+| 11 | Meetings: local transcription | To do |
+| 12 | Meetings: minutes by Claude | To do |
 
-Out of scope for the MVP (keep the architecture open to them): Windows, sync,
-custom chat UI (Agent SDK), Jira integration, morning review, cuttings
-(deriving a topic from another).
+Later, in no fixed order: morning review, search, cuttings (deriving a topic
+from another), telling voices apart in a room, Developer ID certificate and
+distribution. Not planned, but keep the architecture open to them: Windows,
+sync, custom chat UI (Agent SDK), Jira integration.
 
 ## Concept recap
 
@@ -217,7 +223,74 @@ What exists:
 Not tried yet: `darwin:release` up to the end, which needs a Developer ID
 certificate.
 
+## Step 8: daily use
+
+- Open at login, off by default, in the settings.
+- Confirmation before quitting while a Claude session is open.
+- A topic must not stay "Claude is working" after Esc (see the known limits
+  of step 3).
+- Tests on GitHub Actions.
+
+## Step 9: several greenhouses
+
+- Create, rename, colour, reorder and delete greenhouses (work, personal…).
+  Deleting one never deletes its topics: they move to another.
+- A topic is in exactly one greenhouse and can move. The migration puts
+  existing topics in a first one.
+- Switcher in the main and menu bar windows: one greenhouse, or all.
+- Quick plant uses the last greenhouse chosen, changeable from the keyboard.
+- Reminders and quiet hours by greenhouse, days of the week included; by
+  default those of the app.
+
+## Steps 10 to 12: meetings
+
+A meeting always belongs to a topic, and a topic can have several. A
+*Meetings* section in the topic panel lists them (date, length, state) and
+opens the minutes and the transcript. Recording without choosing a topic
+plants one. Mostly video calls, in French or English; meetings in a room work
+too, without telling the voices apart.
+
+### Step 10: recording
+
+Starts with a prototype, to settle before anything else: does an ad-hoc
+signed build get the system audio permission, and keep it after an update?
+
+- Microphone and system audio on two tracks ("me" and "the others"), without
+  a bot in the call. Core Audio process tap, which needs no screen recording
+  permission but macOS 14.2 or later: older versions do without meetings.
+- Microphone only, for meetings in a room.
+- Always visible while recording: menu bar icon, elapsed time, stop button.
+  Never starts by itself.
+- Reminder before each recording that participants must agree to it.
+- Without the permission macOS may deliver silence and no error: watch the
+  levels and warn.
+- A crash must not lose what was recorded.
+
+### Step 11: transcription
+
+- On the Mac, in French and English. Audio never leaves it.
+- Engine chosen by a test on real recordings in both languages: Parakeet v3,
+  Whisper large-v3-turbo, Apple's SpeechAnalyzer.
+- A model is downloaded only when the user asks, from a fixed address, and its
+  checksum is verified.
+- Timestamped transcript, the two tracks merged, editable.
+- Audio is deleted once transcribed, unless the user chooses to keep it.
+
+### Step 12: minutes
+
+- A button runs `claude -p` in the background, apart from the topic's own
+  conversation and without tools: a transcript is untrusted text.
+- Summary, decisions, actions with their owner. In the language of the
+  meeting by default.
+- A bud when they are ready. Editable, copied in one click; an action can be
+  planted as a topic.
+- The transcript is sent to Anthropic only on that click, and the button says
+  so.
+
 ## Decisions
+
+- **Distribution**: the app is for its maintainer for now. The Developer ID
+  certificate waits until it is distributed.
 
 - **Terminal transport**: output goes through Wails events (base64 chunks
   with absolute offsets), input through binding calls. No extra socket.
@@ -249,6 +322,9 @@ certificate.
 - No service outside `127.0.0.1`; hooks endpoint protected by a random token
   generated at start.
 - No telemetry. No secrets or prompt contents in logs or in `events`.
+- Same for meetings: no audio, transcript or minutes in logs or in `events`.
+  Their files are private (0600) and stay out of the topic's chosen folder,
+  which may be a shared repository.
 - Never modify `~/.claude/settings.json`; hooks are injected per session.
 - Data files: database 0600, directories 0700.
 
