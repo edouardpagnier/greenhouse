@@ -232,3 +232,35 @@ func TestSnoozeUntil(t *testing.T) {
 		t.Error("unknown choice accepted")
 	}
 }
+
+func TestGreenhouseSchedule(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	work, _ := f.g.AddGreenhouse(ctx, "Work")
+	weekdays := &domain.Schedule{
+		Reminders: true, Days: []time.Weekday{1, 2, 3, 4, 5}, QuietHours: true, QuietFrom: "18:00", QuietTo: "09:00",
+	}
+	if err := f.g.EditGreenhouse(ctx, work.ID, "Work", work.Color, weekdays); err != nil {
+		t.Fatal(err)
+	}
+	f.clk.Set(time.Date(2026, 12, 12, 10, 0, 0, 0, time.Local)) // Saturday
+	home := f.plant("Home", domain.HorizonWeek, "")
+	office, _ := f.g.PlantIn(ctx, work.ID, "Office", domain.HorizonWeek)
+	f.claude(home, domain.InputNeedsAnswer)
+	f.claude(office.ID, domain.InputNeedsAnswer)
+	if got := f.expect(time.Minute, 1, "Saturday"); got[0].Title != "Home" {
+		t.Errorf("%+v", got)
+	}
+	f.expect(24*time.Hour, 0, "Sunday")
+	if got := f.expect(24*time.Hour, 1, "Monday"); got[0].Title != "Office" {
+		t.Errorf("%+v", got)
+	}
+
+	// The switch of the app settings turns everything off.
+	p := f.g.Prefs(ctx)
+	p.Reminders = false
+	f.g.SavePrefs(ctx, p)
+	f.claude(office.ID, domain.InputPrompt)
+	f.claude(office.ID, domain.InputNeedsAnswer)
+	f.expect(time.Minute, 0, "reminders off")
+}

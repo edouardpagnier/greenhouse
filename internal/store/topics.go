@@ -13,7 +13,7 @@ import (
 const topicColumns = `id, title, notes, horizon, due_date, folder,
 	claude_session_id, claude_session_started, claude_state,
 	last_user_activity_at, last_claude_event_at, stale_after_minutes, dormant_until,
-	status, harvested_at, last_notified_key, last_notified_at, created_at, updated_at`
+	status, harvested_at, last_notified_key, last_notified_at, created_at, updated_at, greenhouse_id`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -23,7 +23,7 @@ func scanTopic(r rowScanner) (domain.Topic, error) {
 	var (
 		t                                                             domain.Topic
 		horizon, state, status                                        string
-		dueDate, folder, sessionID, notifiedKey                       sql.NullString
+		dueDate, folder, sessionID, notifiedKey, greenhouse           sql.NullString
 		lastActivity, createdAt, updatedAt                            int64
 		lastClaude, staleAfter, dormantUntil, harvestedAt, notifiedAt sql.NullInt64
 		started                                                       bool
@@ -31,10 +31,11 @@ func scanTopic(r rowScanner) (domain.Topic, error) {
 	err := r.Scan(&t.ID, &t.Title, &t.Notes, &horizon, &dueDate, &folder,
 		&sessionID, &started, &state,
 		&lastActivity, &lastClaude, &staleAfter, &dormantUntil,
-		&status, &harvestedAt, &notifiedKey, &notifiedAt, &createdAt, &updatedAt)
+		&status, &harvestedAt, &notifiedKey, &notifiedAt, &createdAt, &updatedAt, &greenhouse)
 	if err != nil {
 		return t, err
 	}
+	t.GreenhouseID = greenhouse.String
 	t.Horizon = domain.Horizon(horizon)
 	t.DueDate = strFromNull(dueDate)
 	t.Folder = strFromNull(folder)
@@ -59,13 +60,13 @@ func topicArgs(t domain.Topic) []any {
 		strOrNil(t.ClaudeSessionID), t.ClaudeSessionStarted, string(t.ClaudeState),
 		t.LastUserActivityAt.UnixMilli(), msOrNil(t.LastClaudeEventAt), intOrNil(t.StaleAfterMinutes), msOrNil(t.DormantUntil),
 		string(t.Status), msOrNil(t.HarvestedAt), strOrNil(t.LastNotifiedKey), msOrNil(t.LastNotifiedAt),
-		t.CreatedAt.UnixMilli(), t.UpdatedAt.UnixMilli()}
+		t.CreatedAt.UnixMilli(), t.UpdatedAt.UnixMilli(), sql.NullString{String: t.GreenhouseID, Valid: t.GreenhouseID != ""}}
 }
 
 // CreateTopic inserts a new topic.
 func (s *Store) CreateTopic(ctx context.Context, t domain.Topic) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO topics (`+topicColumns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO topics (`+topicColumns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		topicArgs(t)...)
 	return err
 }
@@ -79,7 +80,7 @@ func (s *Store) UpdateTopic(ctx context.Context, t domain.Topic) error {
 		title = ?, notes = ?, horizon = ?, due_date = ?, folder = ?,
 		claude_session_id = ?, claude_session_started = ?, claude_state = ?,
 		last_user_activity_at = ?, last_claude_event_at = ?, stale_after_minutes = ?, dormant_until = ?,
-		status = ?, harvested_at = ?, last_notified_key = ?, last_notified_at = ?, created_at = ?, updated_at = ?
+		status = ?, harvested_at = ?, last_notified_key = ?, last_notified_at = ?, created_at = ?, updated_at = ?, greenhouse_id = ?
 		WHERE id = ?`, args...)
 	if err != nil {
 		return err

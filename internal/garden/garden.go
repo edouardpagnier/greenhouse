@@ -58,8 +58,14 @@ func New(s *store.Store, c clock.Clock, p paths.Paths, pub Publisher, log *slog.
 // Clock returns the garden's time source.
 func (g *Garden) Clock() clock.Clock { return g.clock }
 
-// Plant creates a new topic (a seed).
+// Plant creates a new topic (a seed) in the last greenhouse chosen.
 func (g *Garden) Plant(ctx context.Context, title string, horizon domain.Horizon) (domain.Topic, error) {
+	return g.PlantIn(ctx, "", title, horizon)
+}
+
+// PlantIn creates a new topic in a greenhouse, which becomes the last one
+// chosen. "" means the current one.
+func (g *Garden) PlantIn(ctx context.Context, greenhouseID, title string, horizon domain.Horizon) (domain.Topic, error) {
 	title, err := domain.NormalizeTitle(title)
 	if err != nil {
 		return domain.Topic{}, err
@@ -83,8 +89,25 @@ func (g *Garden) Plant(ctx context.Context, title string, horizon domain.Horizon
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	hs, err := g.store.ListGreenhouses(ctx)
+	if err != nil {
+		return domain.Topic{}, err
+	}
+	if greenhouseID == "" {
+		c, err := g.choice(ctx, hs)
+		if err != nil {
+			return domain.Topic{}, err
+		}
+		greenhouseID = c.PlantIn
+	} else if find(hs, greenhouseID) < 0 {
+		return domain.Topic{}, domain.ErrNoGreenhouse
+	}
+	t.GreenhouseID = greenhouseID
 	if err := g.store.CreateTopic(ctx, t); err != nil {
 		return domain.Topic{}, err
+	}
+	if err := g.store.SetSetting(ctx, keyPlantIn, greenhouseID); err != nil {
+		g.log.Warn("remember greenhouse", "err", err)
 	}
 	g.event(ctx, t.ID, "planted", "", "", nil)
 	g.pub.TopicsChanged()
@@ -122,6 +145,8 @@ type Patch struct {
 	Folder *string
 	// StaleAfterMinutes: 0 or less resets to the horizon default.
 	StaleAfterMinutes *int
+	// GreenhouseID moves the topic.
+	GreenhouseID *string
 }
 
 // Update applies a patch. Editing a topic counts as tending it.
@@ -179,6 +204,16 @@ func (g *Garden) Update(ctx context.Context, id string, p Patch) (domain.Topic, 
 				m := *p.StaleAfterMinutes
 				t.StaleAfterMinutes = &m
 			}
+		}
+		if p.GreenhouseID != nil {
+			hs, err := g.store.ListGreenhouses(ctx)
+			if err != nil {
+				return err
+			}
+			if find(hs, *p.GreenhouseID) < 0 {
+				return domain.ErrNoGreenhouse
+			}
+			t.GreenhouseID = *p.GreenhouseID
 		}
 		t.LastUserActivityAt = now
 		return nil
@@ -245,14 +280,20 @@ func (g *Garden) Purge(ctx context.Context, id string) error {
 		if t.Status != domain.StatusHarvested {
 			return errors.New("only harvested topics can be purged")
 		}
-		if err := g.paths.RemoveScratchDir(t.ID); err != nil {
-			return fmt.Errorf("remove scratch folder: %w", err)
-		}
-		t.Status = domain.StatusPurged
-		t.Notes = ""
-		return nil
+		return g.purge(t)
 	})
 	return err
+}
+
+// purge deletes what Greenhouse holds about a topic, except its row.
+func (g *Garden) purge(t *domain.Topic) error {
+	if err := g.paths.RemoveScratchDir(t.ID); err != nil {
+		return fmt.Errorf("remove scratch folder: %w", err)
+	}
+	t.Status = domain.StatusPurged
+	t.ClaudeState = domain.ClaudeNone
+	t.Notes = ""
+	return nil
 }
 
 // EnsureSession gives a growing topic a Claude Code session id if it has

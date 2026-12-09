@@ -72,9 +72,7 @@ func (p Prefs) Validate() error {
 			return errors.New("wilting delays must be between 1 minute and 365 days")
 		}
 	}
-	_, okFrom := minuteOfDay(p.QuietFrom)
-	_, okTo := minuteOfDay(p.QuietTo)
-	if !okFrom || !okTo {
+	if !domain.ValidQuietHours(p.QuietFrom, p.QuietTo) {
 		return errors.New("quiet hours need a start and an end")
 	}
 	if err := checkShortcut(p.Shortcut); err != nil {
@@ -138,9 +136,7 @@ func (p Prefs) Sanitized() Prefs {
 		}
 	}
 	p.WiltAfterMinutes = wilt
-	_, okFrom := minuteOfDay(p.QuietFrom)
-	_, okTo := minuteOfDay(p.QuietTo)
-	if !okFrom || !okTo {
+	if !domain.ValidQuietHours(p.QuietFrom, p.QuietTo) {
 		p.QuietFrom, p.QuietTo = def.QuietFrom, def.QuietTo
 	}
 	if checkShortcut(p.Shortcut) != nil {
@@ -163,19 +159,5 @@ func (p Prefs) Delays() plant.Delays {
 
 // Quiet reports whether now falls in the quiet hours, in now's time zone.
 func (p Prefs) Quiet(now time.Time) bool {
-	from, ok1 := minuteOfDay(p.QuietFrom)
-	to, ok2 := minuteOfDay(p.QuietTo)
-	if !p.QuietHours || !ok1 || !ok2 {
-		return false
-	}
-	m := now.Hour()*60 + now.Minute()
-	if from <= to {
-		return from <= m && m < to
-	}
-	return m >= from || m < to // across midnight
-}
-
-func minuteOfDay(s string) (int, bool) {
-	t, err := time.Parse("15:04", s)
-	return t.Hour()*60 + t.Minute(), err == nil
+	return p.QuietHours && domain.InQuietHours(p.QuietFrom, p.QuietTo, now)
 }

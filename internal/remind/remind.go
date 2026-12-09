@@ -61,8 +61,20 @@ func (s *Scheduler) Run(ctx context.Context) {
 func (s *Scheduler) Tick(ctx context.Context) error {
 	now := s.Garden.Clock().Now()
 	p := s.Garden.Prefs(ctx)
-	if !p.Reminders || p.Quiet(now) {
+	if !p.Reminders {
 		return nil
+	}
+	hs, err := s.Garden.Greenhouses(ctx)
+	if err != nil {
+		return err
+	}
+	silent := map[string]bool{}
+	for _, h := range hs {
+		if h.Schedule != nil {
+			silent[h.ID] = !h.Schedule.Allows(now)
+		} else {
+			silent[h.ID] = p.Quiet(now)
+		}
 	}
 	ts, err := s.Garden.Active(ctx)
 	if err != nil {
@@ -71,6 +83,9 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	foreground := s.Foreground()
 	var due []Reminder
 	for _, t := range ts {
+		if silent[t.GreenhouseID] {
+			continue
+		}
 		r, ok := Check(t, now, foreground, p)
 		if ok && (t.LastNotifiedKey == nil || *t.LastNotifiedKey != r.Key) {
 			due = append(due, r)

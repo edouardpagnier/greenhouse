@@ -63,11 +63,12 @@ var ErrNotFound = errors.New("topic not found")
 
 // Topic is a subject the user is working on, shown as a plant.
 type Topic struct {
-	ID      string
-	Title   string
-	Notes   string // markdown
-	Horizon Horizon
-	DueDate *string // YYYY-MM-DD
+	ID           string
+	GreenhouseID string
+	Title        string
+	Notes        string // markdown
+	Horizon      Horizon
+	DueDate      *string // YYYY-MM-DD
 	// Folder is the working directory of the Claude session. Nil means the
 	// topic's own scratch folder.
 	Folder *string
