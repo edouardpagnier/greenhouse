@@ -2,6 +2,8 @@ version: '3'
 
 vars:
   APP_NAME: "greenhouse"
+  # Name of the macOS bundle and disk image, as shown in Finder.
+  BUNDLE_NAME: "Greenhouse"
   BIN_DIR: "bin"
   PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'

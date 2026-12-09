@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Source of appicon.png. The 824 px tile follows the macOS icon grid. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#d3e6c8"/>
+    </linearGradient>
+    <linearGradient id="left" x1="1" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#3f7a3d"/><stop offset="1" stop-color="#66a55c"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#4f8a4b"/><stop offset="1" stop-color="#8cc47f"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+    <!-- Greenhouse panes -->
+    <g fill="none" stroke="#fff" stroke-width="14" opacity=".75">
+      <path d="M232 924 V470 A280 280 0 0 1 792 470 V924 M512 190 V924 M232 480 H792"/>
+    </g>
+  </g>
+  <path d="M512 660 C512 600 508 540 512 474" fill="none" stroke="#3f7a3d" stroke-width="30" stroke-linecap="round"/>
+  <path d="M510 520 C380 530 290 450 276 318 C420 312 512 390 510 520 Z" fill="url(#left)"/>
+  <path d="M513 460 C512 330 606 244 752 250 C748 390 650 470 513 460 Z" fill="url(#right)"/>
+  <path d="M376 690 L406 826 Q410 846 432 846 H592 Q614 846 618 826 L648 690 Z" fill="#c98f6b"/>
+  <rect x="352" y="640" width="320" height="72" rx="22" fill="#d9a583"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 380" width="540" height="380">
+  <!-- Source of dmg-background.png: the app is dragged onto Applications. -->
+  <rect width="540" height="380" fill="#f7f4ee"/>
+  <path d="M236 182 H298 M282 166 L300 182 L282 198" fill="none" stroke="#4f8a4b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
