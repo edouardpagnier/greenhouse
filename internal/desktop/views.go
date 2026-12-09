@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
+	"github.com/edouardpagnier/greenhouse/internal/plant"
 )
 
 // TopicView is what the frontend receives for a topic. Times are Unix
@@ -35,6 +36,11 @@ type TopicView struct {
 	// Derived state.
 	Bud     bool `json:"bud"`
 	Dormant bool `json:"dormant"`
+	// Size is the growth stage: sprout, young, plant, shrub or tree.
+	Size string `json:"size"`
+	// Vigor goes from 1 (just tended) down to 0.15.
+	Vigor   float64 `json:"vigor"`
+	Wilting bool    `json:"wilting"`
 }
 
 // TopicPatch is a partial update sent by the frontend. Absent (null) fields
@@ -52,6 +58,7 @@ type TopicPatch struct {
 }
 
 func toView(t domain.Topic, now time.Time) TopicView {
+	p := plant.Of(t, now)
 	v := TopicView{
 		ID:                 t.ID,
 		Title:              t.Title,
@@ -68,6 +75,9 @@ func toView(t domain.Topic, now time.Time) TopicView {
 		UpdatedAt:          t.UpdatedAt.UnixMilli(),
 		Bud:                t.HasBud(),
 		Dormant:            t.IsDormant(now),
+		Size:               string(p.Size),
+		Vigor:              p.Vigor,
+		Wilting:            p.Wilting,
 	}
 	if t.DueDate != nil {
 		v.DueDate = *t.DueDate

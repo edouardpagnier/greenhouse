@@ -194,9 +194,11 @@ func (g *Garden) Tend(ctx context.Context, id string) (domain.Topic, error) {
 }
 
 // Snooze puts the topic to sleep (dormant) until the given time. A zero
-// time wakes it up.
+// time wakes it up. Either way the user took care of it: a topic woken early
+// starts fresh instead of paying for the time it rested.
 func (g *Garden) Snooze(ctx context.Context, id string, until time.Time) (domain.Topic, error) {
 	return g.mutate(ctx, id, "snoozed", func(t *domain.Topic, now time.Time) error {
+		t.LastUserActivityAt = now
 		if until.IsZero() || !until.After(now) {
 			t.DormantUntil = nil
 			return nil

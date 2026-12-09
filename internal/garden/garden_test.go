@@ -134,7 +134,11 @@ func TestTendAndSnooze(t *testing.T) {
 	if sn.DormantUntil == nil || !sn.DormantUntil.Equal(until) || !sn.IsDormant(c.Now()) {
 		t.Fatal("snooze not applied")
 	}
+	c.Advance(10 * time.Minute)
 	woke, _ := g.Snooze(ctx, tp.ID, time.Time{})
+	if !woke.LastUserActivityAt.Equal(c.Now()) {
+		t.Error("waking a topic did not tend it")
+	}
 	if woke.DormantUntil != nil {
 		t.Fatal("zero time did not wake the topic")
 	}
