@@ -45,3 +45,40 @@ func TestSanitized(t *testing.T) {
 		t.Errorf("delays %v", d)
 	}
 }
+
+func TestValidate(t *testing.T) {
+	if err := Default().Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Prefs){
+		"no done delay":   func(p *Prefs) { p.DoneAfterMinutes = 0 },
+		"no wilt delay":   func(p *Prefs) { p.WiltAfterMinutes[domain.HorizonWeek] = 0 },
+		"endless wilting": func(p *Prefs) { p.WiltAfterMinutes[domain.HorizonWeek] = maxWilt + 1 },
+		"missing horizon": func(p *Prefs) { delete(p.WiltAfterMinutes, domain.HorizonToday) },
+		"quiet hours":     func(p *Prefs) { p.QuietTo = "" },
+		"relative path":   func(p *Prefs) { p.ClaudeBinary = "claude" },
+		"shortcut":        func(p *Prefs) { p.Shortcut = "P" },
+	} {
+		p := Default()
+		change(&p)
+		if p.Validate() == nil {
+			t.Errorf("%s accepted", name)
+		}
+		if err := p.Sanitized().Validate(); err != nil {
+			t.Errorf("%s: still invalid once sanitized: %v", name, err)
+		}
+	}
+}
+
+func TestCheckShortcut(t *testing.T) {
+	for _, s := range []string{"", DefaultShortcut, "Cmd+P", "Ctrl+Alt+Shift+Cmd+9", "F5", "Shift+F20"} {
+		if err := checkShortcut(s); err != nil {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+	for _, s := range []string{"P", "Shift+P", "Space", "Cmd", "Cmd+", "Cmd+Cmd+P", "Hyper+P", "Cmd+F21", "Cmd+Escape", "Cmd+p"} {
+		if checkShortcut(s) == nil {
+			t.Errorf("%q accepted", s)
+		}
+	}
+}

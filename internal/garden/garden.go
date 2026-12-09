@@ -379,6 +379,18 @@ func (g *Garden) Prefs(ctx context.Context) prefs.Prefs {
 	return p.Sanitized()
 }
 
+// SavePrefs stores the user's preferences if they are valid.
+func (g *Garden) SavePrefs(ctx context.Context, p prefs.Prefs) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if err := g.store.SetSetting(ctx, prefs.Key, p); err != nil {
+		return err
+	}
+	g.pub.TopicsChanged() // delays change how plants look
+	return nil
+}
+
 // MarkNotified records that the user was told about the state identified by
 // key, so that they are not told again.
 func (g *Garden) MarkNotified(ctx context.Context, id, key, reason string) error {

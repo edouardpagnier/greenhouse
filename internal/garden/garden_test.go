@@ -337,3 +337,32 @@ func TestClaudeStateOfEndedSessions(t *testing.T) {
 		t.Errorf("after reset: %s", got.ClaudeState)
 	}
 }
+
+func TestPrefs(t *testing.T) {
+	g, _, pub, _ := newGarden(t)
+	ctx := context.Background()
+	p := g.Prefs(ctx)
+	if !p.Reminders || p.Shortcut == "" {
+		t.Fatalf("defaults: %+v", p)
+	}
+	p.Reminders = false
+	p.Shortcut = "" // turned off, not "use the default"
+	p.WiltAfterMinutes[domain.HorizonToday] = 30
+	n := pub.n
+	if err := g.SavePrefs(ctx, p); err != nil || pub.n != n+1 {
+		t.Fatalf("%v, published %d times", err, pub.n-n)
+	}
+	got := g.Prefs(ctx)
+	if got.Reminders || got.Shortcut != "" || got.Delays()[domain.HorizonToday] != 30*time.Minute {
+		t.Fatalf("%+v", got)
+	}
+	p.DoneAfterMinutes = 0
+	if err := g.SavePrefs(ctx, p); err == nil {
+		t.Fatal("invalid preferences saved")
+	}
+	// Preferences saved by an older version lack the newer ones.
+	g.store.SetSetting(ctx, "prefs", map[string]any{"doneAfterMinutes": 25})
+	if got := g.Prefs(ctx); got.DoneAfterMinutes != 25 || !got.Reminders || got.Shortcut == "" {
+		t.Fatalf("%+v", got)
+	}
+}
