@@ -57,8 +57,8 @@ type TopicPatch struct {
 	StaleAfterMinutes *int `json:"staleAfterMinutes,omitempty"`
 }
 
-func toView(t domain.Topic, now time.Time) TopicView {
-	p := plant.Of(t, now)
+func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
+	p := plant.Of(t, now, delays)
 	v := TopicView{
 		ID:                 t.ID,
 		Title:              t.Title,
@@ -91,10 +91,10 @@ func toView(t domain.Topic, now time.Time) TopicView {
 	return v
 }
 
-func toViews(ts []domain.Topic, now time.Time) []TopicView {
+func toViews(ts []domain.Topic, now time.Time, delays plant.Delays) []TopicView {
 	out := make([]TopicView, 0, len(ts))
 	for _, t := range ts {
-		out = append(out, toView(t, now))
+		out = append(out, toView(t, now, delays))
 	}
 	return out
 }

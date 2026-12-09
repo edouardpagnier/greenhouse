@@ -48,21 +48,21 @@ func TestVigorFadesToAFloor(t *testing.T) {
 func TestPlantOverTime(t *testing.T) {
 	clk := clock.NewFake(t0)
 	tp := domain.Topic{Horizon: domain.HorizonToday, CreatedAt: t0, LastUserActivityAt: t0}
-	if s := Of(tp, clk.Now()); s != (State{Sprout, 1, false}) {
+	if s := Of(tp, clk.Now(), DefaultDelays); s != (State{Sprout, 1, false}) {
 		t.Fatalf("new: %+v", s)
 	}
 	clk.Advance(2*time.Hour - 1)
-	if Of(tp, clk.Now()).Wilting {
+	if Of(tp, clk.Now(), DefaultDelays).Wilting {
 		t.Error("wilts too early")
 	}
 	clk.Advance(1)
-	if !Of(tp, clk.Now()).Wilting {
+	if !Of(tp, clk.Now(), DefaultDelays).Wilting {
 		t.Error("does not wilt after the delay")
 	}
 	// Perks up as soon as it is tended, and keeps its size.
 	clk.Advance(10 * day)
 	tp.LastUserActivityAt = clk.Now()
-	if s := Of(tp, clk.Now()); s != (State{Plant, 1, false}) {
+	if s := Of(tp, clk.Now(), DefaultDelays); s != (State{Plant, 1, false}) {
 		t.Errorf("tended: %+v", s)
 	}
 }
@@ -70,14 +70,14 @@ func TestPlantOverTime(t *testing.T) {
 func TestDelay(t *testing.T) {
 	prev := time.Duration(0)
 	for _, h := range domain.Horizons {
-		d := Delay(domain.Topic{Horizon: h})
+		d := DefaultDelays.For(domain.Topic{Horizon: h})
 		if d <= prev {
 			t.Errorf("%s wilts after %v, not later than the previous horizon", h, d)
 		}
 		prev = d
 	}
 	m := 45
-	if d := Delay(domain.Topic{Horizon: domain.HorizonToday, StaleAfterMinutes: &m}); d != 45*time.Minute {
+	if d := DefaultDelays.For(domain.Topic{Horizon: domain.HorizonToday, StaleAfterMinutes: &m}); d != 45*time.Minute {
 		t.Errorf("own delay ignored: %v", d)
 	}
 }
@@ -86,11 +86,11 @@ func TestRestingDoesNotCount(t *testing.T) {
 	until := t0.Add(5 * day)
 	tp := domain.Topic{Horizon: domain.HorizonToday, CreatedAt: t0, LastUserActivityAt: t0, DormantUntil: &until}
 	for _, at := range []time.Time{t0.Add(4 * day), until, until.Add(10 * time.Minute)} {
-		if s := Of(tp, at); s.Vigor != 1 || s.Wilting {
+		if s := Of(tp, at, DefaultDelays); s.Vigor != 1 || s.Wilting {
 			t.Errorf("at %v: %+v", at, s)
 		}
 	}
-	if !Of(tp, until.Add(2*time.Hour)).Wilting {
+	if !Of(tp, until.Add(2*time.Hour), DefaultDelays).Wilting {
 		t.Error("never wilts after waking up")
 	}
 }

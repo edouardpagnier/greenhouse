@@ -32,8 +32,11 @@ var growth = []struct {
 	{90 * day, Shrub},
 }
 
-// wiltAfter is how long a topic can be left aside before it wilts.
-var wiltAfter = map[domain.Horizon]time.Duration{
+// Delays is how long a topic can be left aside before it wilts, by horizon.
+type Delays map[domain.Horizon]time.Duration
+
+// DefaultDelays applies until the user chooses otherwise.
+var DefaultDelays = Delays{
 	domain.HorizonToday:   2 * time.Hour,
 	domain.HorizonWeek:    day,
 	domain.HorizonMonth:   3 * day,
@@ -62,31 +65,36 @@ type State struct {
 }
 
 // Of computes a topic's plant at time now.
-func Of(t domain.Topic, now time.Time) State {
+func Of(t domain.Topic, now time.Time, delays Delays) State {
 	s := State{Size: SizeAt(now.Sub(t.CreatedAt)), Vigor: 1}
 	if t.IsDormant(now) {
 		return s // resting on purpose
 	}
-	since := t.LastUserActivityAt
-	if t.DormantUntil != nil && t.DormantUntil.After(since) {
-		since = *t.DormantUntil // the time spent resting does not count
-	}
-	aside, delay := now.Sub(since), Delay(t)
+	aside, delay := now.Sub(AsideSince(t)), delays.For(t)
 	s.Vigor = VigorAt(aside, delay)
 	s.Wilting = aside >= delay
 	return s
 }
 
-// Delay is how long the topic can be left aside before it wilts: its own
-// setting, or the default of its horizon.
-func Delay(t domain.Topic) time.Duration {
+// AsideSince is when the topic was last taken care of. The time it spent
+// resting does not count.
+func AsideSince(t domain.Topic) time.Time {
+	if t.DormantUntil != nil && t.DormantUntil.After(t.LastUserActivityAt) {
+		return *t.DormantUntil
+	}
+	return t.LastUserActivityAt
+}
+
+// For is how long the topic can be left aside before it wilts: its own
+// setting, or the delay of its horizon.
+func (d Delays) For(t domain.Topic) time.Duration {
 	if t.StaleAfterMinutes != nil && *t.StaleAfterMinutes > 0 {
 		return time.Duration(*t.StaleAfterMinutes) * time.Minute
 	}
-	if d, ok := wiltAfter[t.Horizon]; ok {
-		return d
+	if delay := d[t.Horizon]; delay > 0 {
+		return delay
 	}
-	return wiltAfter[domain.HorizonSomeday]
+	return DefaultDelays[t.Horizon]
 }
 
 // SizeAt returns the growth stage for an age.

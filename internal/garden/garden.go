@@ -17,6 +17,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/clock"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
+	"github.com/edouardpagnier/greenhouse/internal/prefs"
 	"github.com/edouardpagnier/greenhouse/internal/store"
 )
 
@@ -366,6 +367,30 @@ func (g *Garden) HasBud(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return slices.ContainsFunc(ts, domain.Topic.HasBud), nil
+}
+
+// Prefs returns the user's preferences, or the defaults.
+func (g *Garden) Prefs(ctx context.Context) prefs.Prefs {
+	p := prefs.Default() // values absent from the stored JSON keep these
+	if _, err := g.store.GetSetting(ctx, prefs.Key, &p); err != nil {
+		g.log.Warn("read preferences", "err", err)
+		return prefs.Default()
+	}
+	return p.Sanitized()
+}
+
+// MarkNotified records that the user was told about the state identified by
+// key, so that they are not told again.
+func (g *Garden) MarkNotified(ctx context.Context, id, key, reason string) error {
+	_, err := g.mutate(ctx, id, "", func(t *domain.Topic, now time.Time) error {
+		t.LastNotifiedKey = &key
+		t.LastNotifiedAt = &now
+		return nil
+	})
+	if err == nil {
+		g.event(ctx, id, "notified", "", "", map[string]string{"reason": reason})
+	}
+	return err
 }
 
 // WorkDir returns the topic's working directory: its chosen folder, or its

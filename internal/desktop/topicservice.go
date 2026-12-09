@@ -18,30 +18,36 @@ type TopicService struct {
 	shell    *Shell
 }
 
-func (s *TopicService) now() time.Time { return s.garden.Clock().Now() }
+func (s *TopicService) view(ctx context.Context, t domain.Topic) TopicView {
+	return toView(t, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+}
+
+func (s *TopicService) views(ctx context.Context, ts []domain.Topic) []TopicView {
+	return toViews(ts, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+}
 
 // Active lists growing topics.
 func (s *TopicService) Active(ctx context.Context) ([]TopicView, error) {
 	ts, err := s.garden.Active(ctx)
-	return toViews(ts, s.now()), err
+	return s.views(ctx, ts), err
 }
 
 // Herbarium lists harvested topics, most recent first.
 func (s *TopicService) Herbarium(ctx context.Context) ([]TopicView, error) {
 	ts, err := s.garden.Herbarium(ctx)
-	return toViews(ts, s.now()), err
+	return s.views(ctx, ts), err
 }
 
 // Get returns one topic.
 func (s *TopicService) Get(ctx context.Context, id string) (TopicView, error) {
 	t, err := s.garden.Get(ctx, id)
-	return toView(t, s.now()), err
+	return s.view(ctx, t), err
 }
 
 // Plant creates a topic. An empty horizon means "today".
 func (s *TopicService) Plant(ctx context.Context, title, horizon string) (TopicView, error) {
 	t, err := s.garden.Plant(ctx, title, domain.Horizon(horizon))
-	return toView(t, s.now()), err
+	return s.view(ctx, t), err
 }
 
 // Update applies a partial update.
@@ -69,7 +75,7 @@ func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (Top
 		// folder. The frontend starts the new one.
 		s.sessions.Forget(id)
 	}
-	return toView(t, s.now()), err
+	return s.view(ctx, t), err
 }
 
 // Tend records an interaction with the topic (e.g. opening it).
@@ -85,7 +91,7 @@ func (s *TopicService) Snooze(ctx context.Context, id string, untilMillis int64)
 		until = time.UnixMilli(untilMillis)
 	}
 	t, err := s.garden.Snooze(ctx, id, until)
-	return toView(t, s.now()), err
+	return s.view(ctx, t), err
 }
 
 // Harvest marks the topic as done.
@@ -94,13 +100,13 @@ func (s *TopicService) Harvest(ctx context.Context, id string) (TopicView, error
 	if err == nil {
 		s.sessions.Stop(id)
 	}
-	return toView(t, s.now()), err
+	return s.view(ctx, t), err
 }
 
 // Replant brings a harvested topic back.
 func (s *TopicService) Replant(ctx context.Context, id string) (TopicView, error) {
 	t, err := s.garden.Replant(ctx, id)
-	return toView(t, s.now()), err
+	return s.view(ctx, t), err
 }
 
 // Purge removes a harvested topic and its scratch folder. The frontend asks
