@@ -1,0 +1,193 @@
+package hooks
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/edouardpagnier/greenhouse/internal/claude"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+)
+
+const topic = "0b9f3f0e-8a3c-4c3e-9d6a-2f1e5b7c9d01"
+
+type got struct {
+	topic string
+	in    domain.ClaudeInput
+}
+
+func listen(t *testing.T) (*Server, chan got) {
+	t.Helper()
+	ch := make(chan got, 10)
+	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput) { ch <- got{id, in} }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s, ch
+}
+
+func envOf(s *Server) func(string) string {
+	m := map[string]string{claude.EnvTopicID: topic}
+	for _, kv := range s.Env() {
+		k, v, _ := strings.Cut(kv, "=")
+		m[k] = v
+	}
+	return func(k string) string { return m[k] }
+}
+
+func TestRelayToServer(t *testing.T) {
+	s, ch := listen(t)
+	big := strings.Repeat("x", 2*maxBody) // a long prompt must not get in the way
+	for _, c := range []struct {
+		stdin string
+		want  domain.ClaudeInput // "" = ignored
+	}{
+		{`{"hook_event_name":"SessionStart","source":"startup"}`, domain.InputSessionStart},
+		{`{"hook_event_name":"SessionStart","source":"compact"}`, ""},
+		{`{"hook_event_name":"UserPromptSubmit","prompt":"` + big + `"}`, domain.InputPrompt},
+		{`{"hook_event_name":"Stop","last_assistant_message":"hi"}`, domain.InputStop},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, domain.InputStop},
+		{`{"hook_event_name":"Notification","notification_type":"permission_prompt"}`, domain.InputNeedsAnswer},
+		{`{"hook_event_name":"Notification","notification_type":"elicitation_dialog"}`, domain.InputNeedsAnswer},
+		{`{"hook_event_name":"Notification","notification_type":"idle_prompt"}`, ""},
+		{`{"hook_event_name":"SessionEnd","reason":"other"}`, domain.InputSessionEnd},
+		{`{"hook_event_name":"PreToolUse"}`, ""},
+		{`not json`, ""},
+	} {
+		Relay(strings.NewReader(c.stdin), envOf(s), RelayTimeout)
+		// The server handles the event before answering the relay.
+		select {
+		case g := <-ch:
+			if g != (got{topic, c.want}) {
+				t.Errorf("%.80s: got %v", c.stdin, g)
+			}
+		default:
+			if c.want != "" {
+				t.Errorf("%.80s: nothing received", c.stdin)
+			}
+		}
+	}
+}
+
+func TestRelayNeverForwardsContents(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	env := map[string]string{claude.EnvTopicID: topic, claude.EnvPort: u.Port(), claude.EnvToken: "t"}
+	Relay(strings.NewReader(`{"hook_event_name":"UserPromptSubmit","prompt":"secret","cwd":"/secret","transcript_path":"/secret"}`),
+		func(k string) string { return env[k] }, RelayTimeout)
+	if !strings.Contains(body, "UserPromptSubmit") || strings.Contains(body, "secret") {
+		t.Fatalf("body %q", body)
+	}
+}
+
+func TestRelayGivesUp(t *testing.T) {
+	s, _ := listen(t)
+	r, w := io.Pipe() // never closed, never written
+	defer w.Close()
+	start := time.Now()
+	Relay(r, envOf(s), 50*time.Millisecond)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("relay took %v", d)
+	}
+	// Outside Greenhouse, or once the app is gone: nothing happens.
+	Relay(strings.NewReader(`{}`), func(string) string { return "" }, RelayTimeout)
+	s.Close()
+	Relay(strings.NewReader(`{"hook_event_name":"Stop"}`), envOf(s), RelayTimeout)
+}
+
+func TestServerRejects(t *testing.T) {
+	s, ch := listen(t)
+	if !strings.HasPrefix(s.addr, "127.0.0.1:") {
+		t.Fatalf("listening on %s", s.addr)
+	}
+	ok := `{"topic_id":"` + topic + `","hook_event_name":"Stop"}`
+	for _, c := range []struct {
+		name, method, path, host, token, body string
+		want                                  int
+	}{
+		{"valid", "POST", "/hook", s.addr, s.token, ok, 204},
+		{"no token", "POST", "/hook", s.addr, "", ok, 403},
+		{"wrong token", "POST", "/hook", s.addr, strings.Repeat("0", 64), ok, 403},
+		{"rebinding host", "POST", "/hook", "evil.example", s.token, ok, 403},
+		{"localhost", "POST", "/hook", strings.Replace(s.addr, "127.0.0.1", "localhost", 1), s.token, ok, 403},
+		{"GET", "GET", "/hook", s.addr, s.token, "", 405},
+		{"other path", "POST", "/", s.addr, s.token, ok, 404},
+		{"bad topic", "POST", "/hook", s.addr, s.token, `{"topic_id":"../x","hook_event_name":"Stop"}`, 400},
+		{"bad json", "POST", "/hook", s.addr, s.token, `{`, 400},
+		{"too big", "POST", "/hook", s.addr, s.token, `{"x":"` + strings.Repeat("x", maxBody) + `"}`, 413},
+	} {
+		req, _ := http.NewRequest(c.method, "http://"+s.addr+c.path, strings.NewReader(c.body))
+		req.Host = c.host
+		if c.token != "" {
+			req.Header.Set(TokenHeader, c.token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != c.want {
+			t.Errorf("%s: status %d, want %d", c.name, resp.StatusCode, c.want)
+		}
+	}
+	if len(ch) != 1 {
+		t.Errorf("%d events handled, want 1", len(ch))
+	}
+	other, _ := listen(t)
+	if len(s.token) != 64 || other.token == s.token {
+		t.Error("token is not random")
+	}
+}
+
+func TestSettingsFile(t *testing.T) {
+	dir := t.TempDir()
+	env := []string{"GREENHOUSE_PORT=1", "GREENHOUSE_TOKEN=secret"}
+	i := &Injector{Dir: dir, Executable: "/Apps/My App/greenhouse", Env: func() []string { return env }}
+	path, gotEnv, err := i.Settings(topic)
+	if err != nil || !slices.Equal(gotEnv, env) {
+		t.Fatalf("%v %v", gotEnv, err)
+	}
+	info, _ := os.Stat(path)
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", info.Mode().Perm())
+	}
+	b, _ := os.ReadFile(path)
+	if strings.Contains(string(b), "secret") {
+		t.Error("the settings file holds the token")
+	}
+	var s struct {
+		Hooks map[string][]hookGroup `json:"hooks"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "SessionEnd"} {
+		g := s.Hooks[ev]
+		if len(g) != 1 || len(g[0].Hooks) != 1 || g[0].Hooks[0].Command != i.Executable || !slices.Equal(g[0].Hooks[0].Args, []string{"hook"}) {
+			t.Errorf("%s: %+v", ev, g)
+		}
+	}
+	if _, _, err := i.Settings("../x"); err == nil {
+		t.Error("invalid id accepted")
+	}
+	if err := i.Clean(); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("left after Clean: %v", left)
+	}
+}
