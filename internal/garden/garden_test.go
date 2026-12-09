@@ -230,3 +230,35 @@ func TestPurgeNeverTouchesChosenFolder(t *testing.T) {
 		t.Fatal("user folder was touched by purge")
 	}
 }
+
+func TestEnsureSessionAndLaunch(t *testing.T) {
+	g, _, _, _ := newGarden(t)
+	ctx := context.Background()
+	tp, _ := g.Plant(ctx, "Topic", "")
+	a, err := g.EnsureSession(ctx, tp.ID)
+	if err != nil || a.ClaudeSessionID == nil || !domain.IsID(*a.ClaudeSessionID) || a.ClaudeSessionStarted {
+		t.Fatalf("%+v %v", a, err)
+	}
+	b, _ := g.EnsureSession(ctx, tp.ID)
+	if *b.ClaudeSessionID != *a.ClaudeSessionID {
+		t.Fatal("session id changed")
+	}
+	if err := g.SessionLaunched(ctx, tp.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := g.Get(ctx, tp.ID); !c.ClaudeSessionStarted {
+		t.Fatal("not marked started")
+	}
+	// A new folder means a new session.
+	dir := t.TempDir()
+	c, _ := g.Update(ctx, tp.ID, Patch{Folder: &dir})
+	if c.ClaudeSessionID != nil || c.ClaudeSessionStarted {
+		t.Fatal("session kept after folder change")
+	}
+	if _, err := g.Harvest(ctx, tp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.EnsureSession(ctx, tp.ID); err == nil {
+		t.Fatal("session for a harvested topic")
+	}
+}

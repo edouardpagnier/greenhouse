@@ -251,6 +251,45 @@ func (g *Garden) Purge(ctx context.Context, id string) error {
 	return err
 }
 
+// EnsureSession gives a growing topic a Claude Code session id if it has
+// none yet, and returns the topic.
+func (g *Garden) EnsureSession(ctx context.Context, id string) (domain.Topic, error) {
+	t, err := g.Get(ctx, id)
+	if err != nil {
+		return t, err
+	}
+	if t.Status != domain.StatusActive {
+		return t, errors.New("topic is not growing")
+	}
+	if t.ClaudeSessionID != nil {
+		return t, nil
+	}
+	return g.mutate(ctx, id, "", func(t *domain.Topic, now time.Time) error {
+		if t.ClaudeSessionID == nil {
+			sid := domain.NewID()
+			t.ClaudeSessionID = &sid
+			t.ClaudeSessionStarted = false
+		}
+		return nil
+	})
+}
+
+// SessionLaunched records that Claude Code was started for the topic.
+func (g *Garden) SessionLaunched(ctx context.Context, id string, resumed bool) error {
+	_, err := g.mutate(ctx, id, "", func(t *domain.Topic, now time.Time) error {
+		t.ClaudeSessionStarted = true
+		return nil
+	})
+	if err == nil {
+		mode := "new"
+		if resumed {
+			mode = "resume"
+		}
+		g.event(ctx, id, "session_launched", "", "", map[string]string{"mode": mode})
+	}
+	return err
+}
+
 // WorkDir returns the topic's working directory: its chosen folder, or its
 // scratch folder (created on demand).
 func (g *Garden) WorkDir(t domain.Topic) (string, error) {

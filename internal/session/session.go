@@ -1,0 +1,194 @@
+// Package session connects topics to their Claude Code terminals: it starts
+// or resumes a topic's session in the right folder, forwards input and
+// counts typing as tending the topic.
+package session
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/edouardpagnier/greenhouse/internal/claude"
+	"github.com/edouardpagnier/greenhouse/internal/clock"
+	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/term"
+)
+
+// Terminals is the part of term.Manager the service uses.
+type Terminals interface {
+	Start(key string, spec term.Spec) error
+	Write(key string, p []byte) error
+	Resize(key string, cols, rows uint16) error
+	Snapshot(key string) term.Snapshot
+	Running(key string) bool
+	Stop(key string, grace time.Duration)
+	Forget(key string, grace time.Duration)
+}
+
+// Launcher builds the Claude Code command line.
+type Launcher interface {
+	Command(o claude.Options) (claude.Launch, error)
+}
+
+// Hooks provides what a session needs to report its state back to
+// Greenhouse (step 3). Nil means no hooks.
+type Hooks interface {
+	// Settings returns the path of the --settings file and the extra
+	// environment variables for a topic's session.
+	Settings(topicID string) (path string, env []string, err error)
+}
+
+// Config wires a Service.
+type Config struct {
+	Garden    *garden.Garden
+	Terminals Terminals
+	Launcher  Launcher
+	Hooks     Hooks
+	// SessionExists reports whether Claude Code has a transcript for a
+	// session id (see claude.SessionExists).
+	SessionExists func(sessionID string) bool
+	Clock         clock.Clock
+	// TendEvery debounces "typing tends the topic". Default 30s.
+	TendEvery time.Duration
+	// StopGrace is how long a session gets to exit after SIGHUP. Default 3s.
+	StopGrace time.Duration
+	Log       *slog.Logger
+}
+
+// Service manages the Claude Code sessions of topics.
+type Service struct {
+	cfg Config
+
+	openMu sync.Mutex // serialises Open so a double click starts one process
+
+	tendMu   sync.Mutex
+	lastTend map[string]time.Time
+}
+
+// New returns a Service.
+func New(cfg Config) *Service {
+	if cfg.TendEvery == 0 {
+		cfg.TendEvery = 30 * time.Second
+	}
+	if cfg.StopGrace == 0 {
+		cfg.StopGrace = 3 * time.Second
+	}
+	if cfg.Clock == nil {
+		cfg.Clock = clock.Real{}
+	}
+	if cfg.Log == nil {
+		cfg.Log = slog.Default()
+	}
+	return &Service{cfg: cfg, lastTend: map[string]time.Time{}}
+}
+
+// Open makes sure the topic's Claude Code session runs, starting it (or
+// resuming it) in the topic's folder if needed, and returns the terminal's
+// state.
+func (s *Service) Open(ctx context.Context, topicID string, cols, rows uint16) (term.Snapshot, error) {
+	s.openMu.Lock()
+	defer s.openMu.Unlock()
+	if s.cfg.Terminals.Running(topicID) {
+		return s.cfg.Terminals.Snapshot(topicID), nil
+	}
+	t, err := s.cfg.Garden.EnsureSession(ctx, topicID)
+	if err != nil {
+		return term.Snapshot{}, err
+	}
+	dir, err := s.cfg.Garden.WorkDir(t)
+	if err != nil {
+		return term.Snapshot{}, err
+	}
+	sid := *t.ClaudeSessionID
+	// Claude Code stores sessions per working directory and writes the
+	// transcript only once the conversation starts: resume only what
+	// exists, otherwise (re)create the session with the same id.
+	opts := claude.Options{
+		SessionID: sid,
+		Resume:    s.cfg.SessionExists(sid),
+		Env:       []string{claude.EnvTopicID + "=" + topicID},
+	}
+	if s.cfg.Hooks != nil {
+		path, env, err := s.cfg.Hooks.Settings(topicID)
+		if err != nil {
+			return term.Snapshot{}, err
+		}
+		opts.SettingsPath = path
+		opts.Env = append(opts.Env, env...)
+	}
+	l, err := s.cfg.Launcher.Command(opts)
+	if err != nil {
+		return term.Snapshot{}, err
+	}
+	err = s.cfg.Terminals.Start(topicID, term.Spec{
+		Path: l.Path, Args: l.Args, Env: l.Env, Dir: dir, Cols: cols, Rows: rows,
+	})
+	if err != nil {
+		return term.Snapshot{}, err
+	}
+	s.cfg.Log.Info("claude session launched", "topic", topicID, "resume", opts.Resume)
+	if err := s.cfg.Garden.SessionLaunched(ctx, topicID, opts.Resume); err != nil {
+		s.cfg.Log.Warn("record session launch", "topic", topicID, "err", err)
+	}
+	s.tend(ctx, topicID, true)
+	return s.cfg.Terminals.Snapshot(topicID), nil
+}
+
+// Snapshot returns the terminal's state without starting anything.
+func (s *Service) Snapshot(topicID string) term.Snapshot {
+	return s.cfg.Terminals.Snapshot(topicID)
+}
+
+// Input forwards keystrokes to the topic's terminal. Typing tends the topic.
+func (s *Service) Input(ctx context.Context, topicID string, data []byte) error {
+	if err := s.cfg.Terminals.Write(topicID, data); err != nil {
+		return err
+	}
+	s.tend(ctx, topicID, false)
+	return nil
+}
+
+// Resize sets the terminal size.
+func (s *Service) Resize(topicID string, cols, rows uint16) error {
+	err := s.cfg.Terminals.Resize(topicID, cols, rows)
+	if errors.Is(err, term.ErrNotRunning) {
+		return nil // nothing to resize; the next Open passes the size
+	}
+	return err
+}
+
+// Running reports whether the topic's session is alive.
+func (s *Service) Running(topicID string) bool { return s.cfg.Terminals.Running(topicID) }
+
+// Stop ends the topic's Claude Code process. Its output stays visible.
+func (s *Service) Stop(topicID string) {
+	s.cfg.Terminals.Stop(topicID, s.cfg.StopGrace)
+}
+
+// Forget ends the process and drops the terminal's output (purge).
+func (s *Service) Forget(topicID string) {
+	s.cfg.Terminals.Forget(topicID, s.cfg.StopGrace)
+	s.tendMu.Lock()
+	delete(s.lastTend, topicID)
+	s.tendMu.Unlock()
+}
+
+// tend records an interaction, at most once per TendEvery unless forced.
+func (s *Service) tend(ctx context.Context, topicID string, force bool) {
+	now := s.cfg.Clock.Now()
+	s.tendMu.Lock()
+	last, seen := s.lastTend[topicID]
+	due := force || !seen || now.Sub(last) >= s.cfg.TendEvery
+	if due {
+		s.lastTend[topicID] = now
+	}
+	s.tendMu.Unlock()
+	if !due {
+		return
+	}
+	if _, err := s.cfg.Garden.Tend(context.WithoutCancel(ctx), topicID); err != nil {
+		s.cfg.Log.Warn("tend topic", "topic", topicID, "err", err)
+	}
+}
