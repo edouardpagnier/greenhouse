@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"sync"
 
@@ -32,6 +33,7 @@ type Shell struct {
 	plainIcon, budIcon []byte
 
 	garden     *garden.Garden
+	notifier   *notifier
 	sessions   *session.Service
 	budChanged chan struct{} // capacity 1: coalesces icon refreshes
 
@@ -39,7 +41,7 @@ type Shell struct {
 	shownTopic   string // topic displayed in the main window, focused or not
 }
 
-func newShell(app *application.App, g *garden.Garden, sessions *session.Service) *Shell {
+func newShell(app *application.App, g *garden.Garden, sessions *session.Service, log *slog.Logger) *Shell {
 	s := &Shell{
 		app: app, plainIcon: trayIconPNG(false), budIcon: trayIconPNG(true),
 		garden: g, sessions: sessions, budChanged: make(chan struct{}, 1),
@@ -97,6 +99,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service)
 	s.icon.SetTooltip("Greenhouse")
 	s.icon.SetMenu(menu)
 	s.icon.AttachWindow(s.tray).WindowOffset(5)
+	s.notifier = newNotifier(s, g, log)
 	go s.watchBud()
 	return s
 }
@@ -120,6 +123,9 @@ func (s *Shell) refreshForeground() {
 		id = s.shownTopic
 	}
 	s.sessions.SetForeground(context.Background(), id)
+	if id != "" {
+		s.notifier.clear(id)
+	}
 }
 
 // watchBud keeps the menu bar icon in line with the topics. It has its own

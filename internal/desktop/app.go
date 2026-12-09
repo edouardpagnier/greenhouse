@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
@@ -21,6 +22,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/hooks"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
+	"github.com/edouardpagnier/greenhouse/internal/remind"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/store"
 	"github.com/edouardpagnier/greenhouse/internal/term"
@@ -156,10 +158,16 @@ func Run(assets fs.FS) error {
 		return fmt.Errorf("reset claude states: %w", err)
 	}
 
-	shell = newShell(app, g, sessions)
+	shell = newShell(app, g, sessions, logger)
 	pub.shell = shell
 	topics.shell = shell
 	appSvc.shell = shell
+
+	reminders := &remind.Scheduler{Garden: g, Notifier: shell.notifier, Foreground: sessions.Foreground, Log: logger}
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go shell.notifier.start(app.Context())
+		go reminders.Run(app.Context())
+	})
 
 	logger.Info("greenhouse starting", "data_dir", p.Root)
 	return app.Run()
