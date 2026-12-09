@@ -37,9 +37,9 @@ Then, for each release:
 The certificate, the password and the team stay in the keychain: never write
 them in the repository.
 
-Notarization requires the hardened runtime. Greenhouse asks for no
-entitlement: it has no need for an exception, and `claude` runs as a separate
-program with its own signature.
+Notarization requires the hardened runtime. Greenhouse has one entitlement,
+the microphone (`build/darwin/entitlements.plist`): macOS attributes what
+`claude` asks for to the app that runs it.
 
 ## Icon
 

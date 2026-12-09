@@ -15,8 +15,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | **Done** |
 | 6 | Quick plant (global shortcut) and settings screen | **Done** |
 | 7 | Packaging: `.app`, signing and notarization notes | **Done** |
-| 8 | Daily use: open at login, confirmation before quitting, interrupted sessions, CI | Next |
-| 9 | Several greenhouses | To do |
+| 8 | Daily use: open at login, confirmation before quitting, interrupted sessions, CI | **Done** |
+| 9 | Several greenhouses | Next |
 | 10 | Meetings: recording | To do |
 | 11 | Meetings: local transcription | To do |
 | 12 | Meetings: minutes by Claude | To do |
@@ -112,6 +112,7 @@ What exists:
    | `Notification` `permission_prompt` / `elicitation_dialog` / `elicitation_url_dialog` | `waiting_input` |
    | `Notification` `idle_prompt` | unchanged (not subscribed) |
    | typing while `waiting_input` | `running` |
+   | typing while `running`, then Claude at rest | `idle` |
    | focusing a `done_unread` topic | `idle` |
    | `SessionEnd` or process exit | `none` |
 
@@ -131,7 +132,7 @@ of a project's settings; permission prompts and Claude's own questions
 Known limits:
 
 - Claude Code runs no `Stop` hook when the user interrupts it or refuses a
-  permission with Esc: the topic stays `running` until the next prompt.
+  permission with Esc (handled in step 8).
 - `disableAllHooks` or a managed `allowManagedHooksOnly` in the user's Claude
   Code settings means no buds.
 
@@ -223,13 +224,26 @@ What exists:
 Not tried yet: `darwin:release` up to the end, which needs a Developer ID
 certificate.
 
-## Step 8: daily use
+## Step 8: daily use (done)
 
-- Open at login, off by default, in the settings.
+What exists:
+
+- *Open at login* in the settings, off by default. The system keeps the
+  choice (`SMAppService`). Opened that way, Greenhouse stays in the menu bar.
 - Confirmation before quitting while a Claude session is open.
-- A topic must not stay "Claude is working" after Esc (see the known limits
-  of step 3).
-- Tests on GitHub Actions.
+- A topic no longer stays "Claude is working" after Esc or a refused
+  permission. No hook tells, and the transcript not always, but the terminal
+  title does: it starts with `✳` when Claude is at rest. It is read 2 s after
+  the last key typed while Claude works (`claude.AtRest`).
+- Voice dictation (`/voice`) in the sessions. macOS attributes the microphone
+  to Greenhouse, which must declare it (`NSMicrophoneUsageDescription`) or is
+  refused without a question. Once granted, any program run in a session can
+  use the microphone, as in a terminal app.
+- Tests on GitHub Actions, for pull requests and `main`.
+
+Known limit: without the title (`CLAUDE_CODE_DISABLE_TERMINAL_TITLE`, or if a
+later Claude Code changes its mark), an interrupted topic stays `running`
+until the next prompt, as before.
 
 ## Step 9: several greenhouses
 
