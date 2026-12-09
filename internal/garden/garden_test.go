@@ -1,0 +1,232 @@
+package garden
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/edouardpagnier/greenhouse/internal/clock"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+	"github.com/edouardpagnier/greenhouse/internal/paths"
+	"github.com/edouardpagnier/greenhouse/internal/store"
+)
+
+type countingPub struct{ n int }
+
+func (c *countingPub) TopicsChanged() { c.n++ }
+
+var t0 = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+
+func newGarden(t *testing.T) (*Garden, *clock.Fake, *countingPub, paths.Paths) {
+	t.Helper()
+	p := paths.Paths{Root: t.TempDir()}
+	if err := p.EnsureBase(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(context.Background(), p.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	c := clock.NewFake(t0)
+	pub := &countingPub{}
+	return New(s, c, p, pub, nil), c, pub, p
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestPlantDefaultsToToday(t *testing.T) {
+	g, _, pub, _ := newGarden(t)
+	ctx := context.Background()
+	tp, err := g.Plant(ctx, "  Call the bank ", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tp.Title != "Call the bank" || tp.Horizon != domain.HorizonToday || tp.Status != domain.StatusActive ||
+		tp.ClaudeState != domain.ClaudeNone || !tp.CreatedAt.Equal(t0) || !tp.LastUserActivityAt.Equal(t0) {
+		t.Fatalf("unexpected topic %+v", tp)
+	}
+	if pub.n != 1 {
+		t.Errorf("publisher called %d times", pub.n)
+	}
+	if _, err := g.Plant(ctx, " ", ""); err == nil {
+		t.Error("empty title planted")
+	}
+	if _, err := g.Plant(ctx, "x", "tomorrow"); err == nil {
+		t.Error("invalid horizon planted")
+	}
+}
+
+func TestUpdateTendsAndValidates(t *testing.T) {
+	g, c, _, _ := newGarden(t)
+	ctx := context.Background()
+	tp, _ := g.Plant(ctx, "Write the RFC", domain.HorizonWeek)
+	c.Advance(3 * time.Hour)
+
+	h := domain.HorizonMonth
+	up, err := g.Update(ctx, tp.ID, Patch{
+		Title: ptr("Write the RFC v2"), Notes: ptr("draft"), Horizon: &h,
+		DueDate: ptr("2026-12-20"), StaleAfterMinutes: ptr(60),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.Title != "Write the RFC v2" || up.Notes != "draft" || up.Horizon != h ||
+		*up.DueDate != "2026-12-20" || *up.StaleAfterMinutes != 60 {
+		t.Fatalf("patch not applied: %+v", up)
+	}
+	if !up.LastUserActivityAt.Equal(t0.Add(3 * time.Hour)) {
+		t.Error("editing did not tend the topic")
+	}
+	if !up.CreatedAt.Equal(t0) {
+		t.Error("created_at changed")
+	}
+
+	cleared, err := g.Update(ctx, tp.ID, Patch{DueDate: ptr(""), StaleAfterMinutes: ptr(0)})
+	if err != nil || cleared.DueDate != nil || cleared.StaleAfterMinutes != nil {
+		t.Fatalf("clear failed: %+v %v", cleared, err)
+	}
+
+	for _, bad := range []Patch{{Title: ptr("")}, {DueDate: ptr("soon")}, {Horizon: ptr(domain.Horizon("x"))}} {
+		if _, err := g.Update(ctx, tp.ID, bad); err == nil {
+			t.Errorf("bad patch %+v accepted", bad)
+		}
+	}
+	if _, err := g.Update(ctx, domain.NewID(), Patch{}); err != domain.ErrNotFound {
+		t.Errorf("missing topic: err = %v", err)
+	}
+}
+
+func TestChangingFolderResetsSession(t *testing.T) {
+	g, _, _, _ := newGarden(t)
+	ctx := context.Background()
+	tp, _ := g.Plant(ctx, "Topic", "")
+	// Simulate a started session.
+	tp.ClaudeSessionID = ptr(domain.NewID())
+	tp.ClaudeSessionStarted = true
+	if err := g.store.UpdateTopic(ctx, tp); err != nil {
+		t.Fatal(err)
+	}
+
+	same, _ := g.Update(ctx, tp.ID, Patch{Folder: ptr("")}) // nil -> nil
+	if !same.ClaudeSessionStarted {
+		t.Fatal("unchanged folder reset the session")
+	}
+	moved, _ := g.Update(ctx, tp.ID, Patch{Folder: ptr("/tmp/proj")})
+	if moved.ClaudeSessionStarted || moved.ClaudeSessionID != nil || *moved.Folder != "/tmp/proj" {
+		t.Fatalf("folder change did not reset session: %+v", moved)
+	}
+}
+
+func TestTendAndSnooze(t *testing.T) {
+	g, c, _, _ := newGarden(t)
+	ctx := context.Background()
+	tp, _ := g.Plant(ctx, "Topic", "")
+	c.Advance(time.Hour)
+	tended, _ := g.Tend(ctx, tp.ID)
+	if !tended.LastUserActivityAt.Equal(t0.Add(time.Hour)) {
+		t.Error("Tend did not update activity")
+	}
+	until := c.Now().Add(30 * time.Minute)
+	sn, _ := g.Snooze(ctx, tp.ID, until)
+	if sn.DormantUntil == nil || !sn.DormantUntil.Equal(until) || !sn.IsDormant(c.Now()) {
+		t.Fatal("snooze not applied")
+	}
+	woke, _ := g.Snooze(ctx, tp.ID, time.Time{})
+	if woke.DormantUntil != nil {
+		t.Fatal("zero time did not wake the topic")
+	}
+	past, _ := g.Snooze(ctx, tp.ID, c.Now().Add(-time.Minute))
+	if past.DormantUntil != nil {
+		t.Fatal("snooze in the past should wake")
+	}
+}
+
+func TestHarvestReplantPurge(t *testing.T) {
+	g, c, _, p := newGarden(t)
+	ctx := context.Background()
+	a, _ := g.Plant(ctx, "A", "")
+	b, _ := g.Plant(ctx, "B", "")
+
+	dir, err := g.WorkDir(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := p.ScratchDir(a.ID)
+	if dir != want {
+		t.Fatalf("WorkDir = %q, want scratch %q", dir, want)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := g.Purge(ctx, a.ID); err == nil {
+		t.Fatal("purged an active topic")
+	}
+	c.Advance(time.Minute)
+	if _, err := g.Harvest(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(time.Minute)
+	if _, err := g.Harvest(ctx, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Harvest(ctx, a.ID); err == nil {
+		t.Error("harvested twice")
+	}
+	if _, err := g.Update(ctx, a.ID, Patch{Notes: ptr("x")}); err == nil {
+		t.Error("edited a harvested topic")
+	}
+
+	herb, _ := g.Herbarium(ctx)
+	if len(herb) != 2 || herb[0].ID != b.ID {
+		t.Fatalf("herbarium order wrong: %v", herb)
+	}
+	active, _ := g.Active(ctx)
+	if len(active) != 0 {
+		t.Fatalf("active = %d", len(active))
+	}
+
+	re, err := g.Replant(ctx, b.ID)
+	if err != nil || re.Status != domain.StatusActive || re.HarvestedAt != nil {
+		t.Fatalf("replant: %+v %v", re, err)
+	}
+
+	if err := g.Purge(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Error("scratch folder not deleted on purge")
+	}
+	got, _ := g.Get(ctx, a.ID)
+	if got.Status != domain.StatusPurged {
+		t.Errorf("status = %s", got.Status)
+	}
+	herb, _ = g.Herbarium(ctx)
+	if len(herb) != 0 {
+		t.Errorf("purged topic still in herbarium")
+	}
+}
+
+func TestPurgeNeverTouchesChosenFolder(t *testing.T) {
+	g, _, _, _ := newGarden(t)
+	ctx := context.Background()
+	project := t.TempDir()
+	marker := filepath.Join(project, "keep.txt")
+	if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tp, _ := g.Plant(ctx, "Project topic", "")
+	if _, err := g.Update(ctx, tp.ID, Patch{Folder: &project}); err != nil {
+		t.Fatal(err)
+	}
+	g.Harvest(ctx, tp.ID)
+	if err := g.Purge(ctx, tp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("user folder was touched by purge")
+	}
+}
