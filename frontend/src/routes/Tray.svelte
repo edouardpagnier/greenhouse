@@ -22,6 +22,7 @@
     <TopicList items={topics.active} compact onselect={(id) => AppService.OpenTopic(id)} />
   </div>
   <footer>
+    <button class="ghost faint" onclick={() => AppService.OpenSettings()}>Settings</button>
     <button class="ghost faint" onclick={() => AppService.Quit()}>Quit</button>
   </footer>
 </div>
@@ -41,5 +42,5 @@
   .plant-box { padding: 4px 12px 10px; }
   .list { flex: 1; overflow: auto; padding: 0 4px; }
   .empty { padding: 0 12px; }
-  footer { display: flex; justify-content: flex-end; padding: 4px 8px; border-top: 1px solid var(--line); }
+  footer { display: flex; justify-content: space-between; padding: 4px 8px; border-top: 1px solid var(--line); }
 </style>

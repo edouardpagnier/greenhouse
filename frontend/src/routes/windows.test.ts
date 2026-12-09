@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+// Opens the real windows with a fake backend.
+import { flushSync, mount, unmount, type Component } from 'svelte'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { SettingsView, TopicView } from '../lib/api'
+
+const { backend, listeners } = vi.hoisted(() => ({
+  listeners: new Map<string, (ev: { data?: unknown }) => void>(),
+  backend: {
+    TopicService: {
+      Active: vi.fn(), Herbarium: vi.fn(async () => []), Tend: vi.fn(async () => {}),
+      Plant: vi.fn(async () => ({ id: 'new' })),
+    },
+    AppService: { ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
+    SettingsService: { Get: vi.fn(), Status: vi.fn(), Save: vi.fn(), Defaults: vi.fn() },
+  },
+}))
+vi.mock('../lib/api', () => ({
+  ...backend,
+  EVENT_TOPICS_CHANGED: 'topics', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
+}))
+vi.mock('@wailsio/runtime', () => ({
+  Events: {
+    On: (name: string, fn: (ev: { data?: unknown }) => void) => {
+      listeners.set(name, fn)
+      return () => listeners.delete(name)
+    },
+  },
+}))
+vi.mock('../lib/terminals.svelte', () => {
+  const terminal = { running: false, element: document.createElement('div'), mount() {}, fit() {}, sync: async () => {} }
+  return { terminals: { get: () => terminal, retain() {} } }
+})
+
+import Main from './Main.svelte'
+import Quick from './Quick.svelte'
+import { topics } from '../lib/topics.svelte'
+
+const topic: TopicView = {
+  id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
+  hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
+  status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, dormant: false,
+  size: 'sprout', vigor: 1, wilting: false,
+}
+const defaults: SettingsView = {
+  reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
+  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '',
+}
+
+let saved: SettingsView
+let app: Record<string, unknown> | undefined
+let stop = () => {}
+
+async function open(component: Component) {
+  stop = topics.start()
+  app = mount(component, { target: document.body })
+  await settle()
+}
+async function settle() {
+  await new Promise((r) => setTimeout(r))
+  flushSync()
+}
+const find = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('button, input, select')].find(
+    (b) => b.getAttribute('aria-label') === label || b.textContent?.trim() === label,
+  )
+async function click(label: string) {
+  const b = find(label)
+  if (!b) throw new Error(`no "${label}"`)
+  b.click()
+  await settle()
+}
+// Keys go to the page: in WebKit, clicking a button does not focus it.
+async function press(init: KeyboardEventInit) {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+  await settle()
+}
+async function fill(label: string, value: string) {
+  const input = find(label) as HTMLInputElement
+  input.value = value
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  saved = { ...defaults }
+  backend.TopicService.Active.mockResolvedValue([topic])
+  backend.SettingsService.Get.mockImplementation(async () => ({ ...saved }))
+  backend.SettingsService.Status.mockResolvedValue({ notificationsAllowed: true, shortcutActive: true })
+  backend.SettingsService.Defaults.mockResolvedValue({ ...defaults })
+  backend.SettingsService.Save.mockImplementation(async (v: SettingsView) => void (saved = v))
+})
+afterEach(async () => {
+  stop()
+  if (app) await unmount(app)
+  app = undefined
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('opens a topic from the greenhouse and comes back', async () => {
+  await open(Main)
+  document.querySelector<HTMLElement>('main button[title="Fix the DNS"]')!.click()
+  await settle()
+  expect(find('Start Claude')).toBeDefined()
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('a')
+  await click('Greenhouse')
+  expect(find('Start Claude')).toBeUndefined()
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('')
+})
+
+it('opens a topic, then the settings, on request of the backend', async () => {
+  await open(Main)
+  listeners.get('open')!({ data: 'a' })
+  await settle()
+  expect(find('Start Claude')).toBeDefined()
+  listeners.get('settings')!({})
+  await settle()
+  expect(find('Restore defaults')).toBeDefined()
+  // The topic is no longer on screen: Claude finishing there leaves a bud.
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('')
+})
+
+it('saves settings as they change', async () => {
+  await open(Main)
+  await click('Settings')
+  await fill('Today', '3')
+  expect(saved.wiltToday).toBe(180)
+  await fill('Unseen for', '25')
+  expect(saved).toEqual({ ...defaults, wiltToday: 180, doneAfterMinutes: 25 })
+  await click('Restore defaults')
+  expect(saved).toEqual(defaults)
+})
+
+it('records a shortcut', async () => {
+  await open(Main)
+  await click('Settings')
+  expect(find('Shortcut')!.textContent).toContain('⌥⇧Space')
+  await press({ key: 'p', code: 'KeyP', keyCode: 80, metaKey: true }) // not recording yet
+  expect(saved.shortcut).toBe('Alt+Shift+Space')
+  await click('Shortcut')
+  await press({ key: 'Alt', code: 'AltLeft', keyCode: 18, altKey: true })
+  await press({ key: 'π', code: 'KeyP', keyCode: 80, altKey: true, ctrlKey: true })
+  expect(saved.shortcut).toBe('Ctrl+Alt+P')
+  expect(find('Shortcut')!.textContent).toContain('⌃⌥P')
+  await press({ key: 'k', code: 'KeyK', keyCode: 75, metaKey: true }) // over
+  expect(saved.shortcut).toBe('Ctrl+Alt+P')
+})
+
+it('explains which keys a shortcut can use', async () => {
+  await open(Main)
+  await click('Settings')
+  await click('Shortcut')
+  await press({ key: 'ArrowUp', code: 'ArrowUp', keyCode: 38, metaKey: true })
+  expect(document.querySelector('[role="alert"]')!.textContent).toContain('function key')
+  await press({ key: 'Escape', code: 'Escape', keyCode: 27 })
+  expect(find('Shortcut')!.textContent).toContain('⌥⇧Space')
+  expect(backend.SettingsService.Save).not.toHaveBeenCalled()
+})
+
+it('shows why a setting is refused and keeps the saved value', async () => {
+  await open(Main)
+  await click('Settings')
+  backend.SettingsService.Save.mockRejectedValueOnce(new Error('not like this'))
+  await fill('Today', '0')
+  expect(document.querySelector('[role="alert"]')!.textContent).toBe('not like this')
+  expect((find('Today') as HTMLInputElement).value).toBe('2')
+})
+
+it('plants from the quick window and closes it', async () => {
+  await open(Quick)
+  const input = find('New topic title') as HTMLInputElement
+  input.value = 'left over'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  listeners.get('quick')!({})
+  await settle()
+  expect(input.value).toBe('')
+  expect(document.activeElement).toBe(input)
+  input.value = 'Call the bank'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.form!.requestSubmit()
+  await settle()
+  expect(backend.TopicService.Plant).toHaveBeenCalledWith('Call the bank', 'today')
+  expect(backend.AppService.HideQuick).toHaveBeenCalled()
+})

@@ -13,8 +13,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 3 | Hooks: local server + token, generated `--settings` file, state machine, buds in the UI | **Done** |
 | 4 | Plants: parameterised SVG (size, vigor, seed, bud, snoozed), list and greenhouse views, demo page | **Done** |
 | 5 | Reminders: scheduler, wilting and due-date rules, grouped notifications, snooze, focus mode, quiet hours | **Done** |
-| 6 | Quick plant (global shortcut) and settings screen | Next |
-| 7 | Packaging: `.app`, signing and notarization notes | To do |
+| 6 | Quick plant (global shortcut) and settings screen | **Done** |
+| 7 | Packaging: `.app`, signing and notarization notes | Next |
 
 Out of scope for the MVP (keep the architecture open to them): Windows, sync,
 custom chat UI (Agent SDK), Jira integration, morning review, cuttings
@@ -179,7 +179,7 @@ What exists:
   withdraws its notification.
 - *Pick a date…* next to the snooze buttons of the topic panel.
 - `internal/prefs`: delays, quiet hours and an on/off switch, stored as JSON
-  under `prefs` in `settings`. No screen yet (step 6).
+  under `prefs` in `settings`.
 - Component test of the topic panel (jsdom, development only): type checks do
   not catch a component that fails when it opens.
 
@@ -187,13 +187,20 @@ Notifications need an app bundle: use `wails3 package` or `wails3 dev`. The
 bare binary runs without them. With the ad-hoc signature, macOS accepts and
 files them; a macOS Focus mode hides the banners as for any app.
 
-## Step 6: quick plant and settings
+## Step 6: quick plant and settings (done)
 
-- Global shortcut (default ⌥⌘Space, configurable) via
-  `app.GlobalShortcut.Register`: small field, Enter plants a `today` topic in
-  under 3 seconds.
-- Settings screen: shortcut, reminders (`internal/prefs`), claude binary
-  override.
+What exists:
+
+- Quick plant window (`internal/desktop/quick.go`): a global shortcut opens a
+  small field over any app, Enter plants a `today` topic. It is a
+  non-activating panel, so the user goes back to what they were doing. Also in
+  the menu bar icon's menu.
+- Settings screen, saved at each change: shortcut (recorded from the
+  keyboard, or off), reminders, quiet hours, wilting delays, claude program.
+  It tells when macOS blocks notifications or the shortcut is taken.
+- `prefs.Validate` refuses unusable values; `prefs.Sanitized` repairs stored
+  ones. Preferences added later get their default.
+- Component tests that open the main and quick windows with a fake backend.
 
 ## Step 7: packaging
 
@@ -220,6 +227,8 @@ files them; a macOS Focus mode hides the banners as for any app.
   clock restarts when it wakes up. Snoozing or waking a topic tends it.
 - **English only**: dates and what macOS draws (calendar, dialogs) are forced
   to English (`en-GB`), whatever the system language.
+- **Default shortcut** is ⌥⇧Space, not ⌥⌘Space as first planned: macOS uses
+  that one for the Finder search window, and wins.
 - **Accepted risk**: the hook token is visible in the environment of the
   session's processes, i.e. to processes of the same user. It only protects
   the local endpoint from other local origins (browsers, other users).

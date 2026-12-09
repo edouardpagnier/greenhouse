@@ -2,16 +2,17 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { Events } from '@wailsio/runtime'
-  import { AppService, EVENT_OPEN_TOPIC, TopicService } from '../lib/api'
+  import { AppService, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, TopicService } from '../lib/api'
   import { topics } from '../lib/topics.svelte'
   import { terminals } from '../lib/terminals.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
   import TopicPanel from '../lib/components/TopicPanel.svelte'
   import GreenhouseView from '../lib/components/GreenhouseView.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
+  import Settings from '../lib/components/Settings.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
-  let view = $state<'greenhouse' | 'herbarium'>('greenhouse')
+  let view = $state<'greenhouse' | 'herbarium' | 'settings'>('greenhouse')
   let selected = $state<string | null>(null)
   let current = $derived(topics.byId(selected))
 
@@ -42,11 +43,16 @@
     if (topics.loaded) terminals.retain(new Set(topics.active.map((t) => t.id)))
   })
 
-  onMount(() =>
-    Events.On(EVENT_OPEN_TOPIC, (ev: { data: string }) => {
+  onMount(() => {
+    const offTopic = Events.On(EVENT_OPEN_TOPIC, (ev: { data: string }) => {
       if (ev.data) select(ev.data)
-    }),
-  )
+    })
+    const offSettings = Events.On(EVENT_OPEN_SETTINGS, () => (view = 'settings'))
+    return () => {
+      offTopic()
+      offSettings()
+    }
+  })
 </script>
 
 <div class="layout">
@@ -66,11 +72,16 @@
       {/if}
       <TopicList items={topics.active} {selected} onselect={select} />
     </div>
+    <footer>
+      <button class="ghost" class:active={view === 'settings'} onclick={() => (view = 'settings')}>Settings</button>
+    </footer>
   </aside>
 
   <main>
     {#if view === 'herbarium'}
       <Herbarium onreplanted={select} />
+    {:else if view === 'settings'}
+      <Settings />
     {:else if current && current.status === 'active'}
       <TopicPanel topic={current} />
     {:else if topics.active.length}
@@ -95,8 +106,9 @@
   }
   .top { height: 52px; display: flex; align-items: flex-end; padding: 0 10px 6px 80px; }
   nav { display: flex; gap: 2px; }
-  nav button { padding: 3px 8px; color: var(--text-soft); }
-  nav button.active { color: var(--text); background: var(--bg-elev); border-color: var(--line); }
+  footer { padding: 6px 10px; border-top: 1px solid var(--line); }
+  nav button, footer button { padding: 3px 8px; color: var(--text-soft); }
+  nav button.active, footer button.active { color: var(--text); background: var(--bg-elev); border-color: var(--line); }
   .plant-box { padding: 8px 10px 12px; }
   .list { flex: 1; overflow: auto; padding: 0 6px 12px; }
   .empty { padding: 0 10px; }

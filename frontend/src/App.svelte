@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import Quick from './routes/Quick.svelte'
   import Tray from './routes/Tray.svelte'
   import { topics } from './lib/topics.svelte'
 
@@ -26,6 +27,8 @@
 
 {#if route === 'tray'}
   <Tray />
+{:else if route === 'quick'}
+  <Quick />
 {:else if route === 'demo' && loadDemo}
   {#await loadDemo() then { default: Demo }}
     <Demo />

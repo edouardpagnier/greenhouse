@@ -17,6 +17,13 @@
     if (autofocus) input?.focus()
   })
 
+  /** Empties the field and gives it the keyboard. */
+  export function reset() {
+    title = ''
+    error = ''
+    input?.focus()
+  }
+
   async function plant(e: SubmitEvent) {
     e.preventDefault()
     if (!title.trim() || busy) return

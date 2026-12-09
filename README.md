@@ -21,7 +21,8 @@ Each topic is a plant:
 
 > Status: early development. The app skeleton (menu bar, local storage, topic
 > lifecycle), the per-topic Claude Code terminal, the buds, the generated
-> plants and the reminders are in place. Quick planting and settings come next.
+> plants and the reminders are in place, as well as quick planting and
+> settings. Packaging comes next.
 
 ## Claude Code sessions
 
@@ -49,13 +50,19 @@ tells the app when Claude starts working, finishes or needs an answer. Only
 the kind of event is sent, never your prompts or Claude's answers. If your
 Claude Code settings disable hooks, sessions still work, without buds.
 
+## Quick plant
+
+Press ⌥⇧Space in any app, type a title, press Enter: the topic is planted for
+today and you are back to what you were doing. The shortcut can be changed in
+the settings.
+
 ## Reminders
 
 Greenhouse notifies you when Claude waits for an answer, when its work has
 been sitting unseen for 10 minutes, and when an urgent topic wilts (planned
 for today, or with a due date that is close or past). Several topics make one
 notification, the same state is never notified twice, and nothing is sent
-between 22:00 and 08:00. Snooze a topic from the notification or from its
+between 22:00 and 08:00. Delays and quiet hours can be changed in the settings. Snooze a topic from the notification or from its
 panel.
 
 ## Privacy and security
