@@ -4,6 +4,7 @@
   import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, tomorrowMorning } from '../format'
   import Sprout from './Sprout.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
+  import { terminals } from '../terminals.svelte'
 
   let { topic }: { topic: TopicView } = $props()
 
@@ -27,13 +28,23 @@
     }
   })
 
-  async function save(patch: TopicPatch) {
+  async function save(patch: TopicPatch): Promise<boolean> {
     try {
       await TopicService.Update(topic.id, patch)
       error = ''
+      return true
     } catch (e) {
       error = String(e)
+      return false
     }
+  }
+
+  /** A new folder means a new Claude session there (sessions are per folder). */
+  async function setFolder(folder: string) {
+    if (folder === topic.folder) return
+    const term = terminals.get(topic.id)
+    const wasRunning = term.running
+    if (await save({ folder })) await term.folderChanged(wasRunning)
   }
 
   function saveTitle() {
@@ -61,7 +72,7 @@
   async function chooseFolder() {
     try {
       const path = await TopicService.PickFolder()
-      if (path) await save({ folder: path })
+      if (path) await setFolder(path)
     } catch (e) {
       error = String(e)
     }
@@ -132,7 +143,7 @@
         <span>Folder</span>
         {#if topic.folder}
           <code class="mono" title={topic.folder}>{topic.folder}</code>
-          <button class="ghost" onclick={() => save({ folder: '' })} title="Use the topic's own scratch folder">Use scratch</button>
+          <button class="ghost" onclick={() => setFolder('')} title="Use the topic's own scratch folder">Use scratch</button>
         {:else}
           <span class="muted">Scratch folder</span>
         {/if}
@@ -140,7 +151,7 @@
       </div>
     </div>
     {#if topic.hasSession}
-      <p class="faint hint">Changing the folder ends the current Claude session and starts a new one (sessions are stored per folder).</p>
+      <p class="faint hint">Changing the folder starts a new Claude session in that folder (sessions are stored per folder).</p>
     {/if}
   {/if}
 

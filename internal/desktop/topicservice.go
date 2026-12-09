@@ -65,8 +65,9 @@ func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (Top
 	}
 	t, err := s.garden.Update(ctx, id, gp)
 	if err == nil && before.ClaudeSessionID != nil && t.ClaudeSessionID == nil {
-		// The folder changed: the running session belongs to the old one.
-		s.sessions.Stop(id)
+		// The folder changed: the session and its output belong to the old
+		// folder. The frontend starts the new one.
+		s.sessions.Forget(id)
 	}
 	return toView(t, s.now()), err
 }

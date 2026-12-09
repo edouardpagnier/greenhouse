@@ -138,6 +138,23 @@ export class TopicTerminal {
     }
   }
 
+  /**
+   * The topic moved to another folder: its old session is gone (the backend
+   * dropped it). Clears the view and, if Claude was running, starts the new
+   * session in the new folder.
+   */
+  async folderChanged(wasRunning: boolean): Promise<void> {
+    this.running = false
+    this.started = false
+    this.exitCode = 0
+    this.error = ''
+    this.#term.reset()
+    this.#have = 0
+    this.#synced = true
+    this.#pending = []
+    if (wasRunning) await this.start()
+  }
+
   focus(): void {
     this.#term.focus()
   }
@@ -178,6 +195,7 @@ export class TopicTerminal {
   }
 
   onExit(code: number): void {
+    if (!this.running) return // a process we already let go of (folder change)
     this.running = false
     this.exitCode = code
     this.#term.write('\r\n\x1b[2m— session ended —\x1b[0m\r\n')

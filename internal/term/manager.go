@@ -165,9 +165,9 @@ func (m *Manager) wait(t *terminal, cmd *exec.Cmd, f *os.File, readerDone <-chan
 	t.mu.Lock()
 	t.running, t.exitCode, t.pty, t.proc = false, code, nil, nil
 	t.mu.Unlock()
-	close(done)
 	m.log.Info("terminal exited", "key", t.key, "code", code)
 	m.cb.Exit(t.key, code)
+	close(done)
 }
 
 // Write sends input (keystrokes, pasted text) to the process.
