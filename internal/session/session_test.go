@@ -23,6 +23,7 @@ type fakeTerms struct {
 	running map[string]bool
 	written []byte
 	stopped []string
+	output  string
 }
 
 func (f *fakeTerms) Start(key string, spec term.Spec) error {
@@ -46,7 +47,7 @@ func (f *fakeTerms) Resize(string, uint16, uint16) error { return term.ErrNotRun
 func (f *fakeTerms) Snapshot(key string) term.Snapshot {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return term.Snapshot{Exists: true, Running: f.running[key]}
+	return term.Snapshot{Exists: true, Running: f.running[key], Data: []byte(f.output)}
 }
 func (f *fakeTerms) Running(key string) bool {
 	f.mu.Lock()
@@ -286,6 +287,49 @@ func TestTypingAnswersClaude(t *testing.T) {
 	f.svc.Input(ctx, tp.ID, []byte("1"))
 	if got := f.state(t, tp.ID); got != domain.ClaudeRunning {
 		t.Fatalf("after typing: %s", got)
+	}
+}
+
+func TestInterruptingClaude(t *testing.T) {
+	const working, atRest = "\x1b]0;◐ Topic\x07", "\x1b]0;✳ Topic\x07"
+	for name, c := range map[string]struct {
+		before []domain.ClaudeInput
+		key    string
+		output string
+		want   domain.ClaudeState
+	}{
+		"Esc stops Claude":         {[]domain.ClaudeInput{domain.InputPrompt}, "\x1b", atRest, domain.ClaudeIdle},
+		"Esc closes a menu":        {[]domain.ClaudeInput{domain.InputPrompt}, "\x1b", working, domain.ClaudeRunning},
+		"permission refused":       {[]domain.ClaudeInput{domain.InputPrompt, domain.InputNeedsAnswer}, "\x1b", atRest, domain.ClaudeIdle},
+		"permission granted":       {[]domain.ClaudeInput{domain.InputPrompt, domain.InputNeedsAnswer}, "\r", working, domain.ClaudeRunning},
+		"no title to tell":         {[]domain.ClaudeInput{domain.InputPrompt}, "\x1b", "", domain.ClaudeRunning},
+		"nobody typed":             {[]domain.ClaudeInput{domain.InputPrompt}, "\x1b[I", atRest, domain.ClaudeRunning},
+		"finished in the meantime": {[]domain.ClaudeInput{domain.InputPrompt, domain.InputStop}, "x", atRest, domain.ClaudeDoneUnread},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.svc.cfg.SettleAfter = time.Millisecond
+			ctx := context.Background()
+			tp, _ := f.g.Plant(ctx, "Topic", "")
+			f.svc.Open(ctx, tp.ID, 80, 24)
+			f.terms.mu.Lock()
+			f.terms.output = c.output
+			f.terms.mu.Unlock()
+			for _, in := range c.before {
+				f.svc.HookEvent(ctx, tp.ID, in)
+			}
+			if err := f.svc.Input(ctx, tp.ID, []byte(c.key)); err != nil {
+				t.Fatal(err)
+			}
+			for pending := true; pending; time.Sleep(time.Millisecond) {
+				f.svc.stateMu.Lock()
+				pending = len(f.svc.settling) > 0
+				f.svc.stateMu.Unlock()
+			}
+			if got, _ := f.g.Get(ctx, tp.ID); got.ClaudeState != c.want {
+				t.Errorf("got %s, want %s", got.ClaudeState, c.want)
+			}
+		})
 	}
 }
 

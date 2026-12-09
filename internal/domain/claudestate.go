@@ -11,6 +11,7 @@ const (
 	InputStop         ClaudeInput = "stop"          // Claude finished its turn, or gave up on an error
 	InputNeedsAnswer  ClaudeInput = "needs_answer"  // Claude shows a permission prompt or a question
 	InputTyping       ClaudeInput = "typing"        // the user types in the terminal
+	InputInterrupt    ClaudeInput = "interrupt"     // the user stopped Claude, or refused what it asked
 	InputFocus        ClaudeInput = "focus"         // the topic comes to the foreground
 	InputSessionEnd   ClaudeInput = "session_end"   // Claude Code closes the session
 	InputExit         ClaudeInput = "exit"          // the process ended
@@ -35,6 +36,10 @@ func NextClaudeState(cur ClaudeState, in ClaudeInput, foreground bool) ClaudeSta
 	case InputTyping:
 		if cur == ClaudeWaitingInput {
 			return ClaudeRunning
+		}
+	case InputInterrupt:
+		if cur == ClaudeRunning {
+			return ClaudeIdle
 		}
 	case InputFocus:
 		if cur == ClaudeDoneUnread {

@@ -55,7 +55,10 @@ type Config struct {
 	TendEvery time.Duration
 	// StopGrace is how long a session gets to exit after SIGHUP. Default 3s.
 	StopGrace time.Duration
-	Log       *slog.Logger
+	// SettleAfter is how long after the last key Claude is checked for an
+	// interruption. Default 2s.
+	SettleAfter time.Duration
+	Log         *slog.Logger
 }
 
 // Service manages the Claude Code sessions of topics.
@@ -71,8 +74,9 @@ type Service struct {
 	// one step: otherwise a topic focused just as Claude finishes could keep
 	// an unread bud under the user's eyes.
 	stateMu    sync.Mutex
-	foreground string          // topic the user is looking at, or ""
-	waiting    map[string]bool // topics in waiting_input, so typing stays cheap
+	foreground string                        // topic the user is looking at, or ""
+	states     map[string]domain.ClaudeState // last known, so typing stays cheap
+	settling   map[string]*time.Timer        // pending checks for an interruption
 }
 
 // New returns a Service.
@@ -83,13 +87,16 @@ func New(cfg Config) *Service {
 	if cfg.StopGrace == 0 {
 		cfg.StopGrace = 3 * time.Second
 	}
+	if cfg.SettleAfter == 0 {
+		cfg.SettleAfter = 2 * time.Second
+	}
 	if cfg.Clock == nil {
 		cfg.Clock = clock.Real{}
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Service{cfg: cfg, lastTend: map[string]time.Time{}, waiting: map[string]bool{}}
+	return &Service{cfg: cfg, lastTend: map[string]time.Time{}, states: map[string]domain.ClaudeState{}, settling: map[string]*time.Timer{}}
 }
 
 // Open makes sure the topic's Claude Code session runs, starting it (or
@@ -167,10 +174,30 @@ func (s *Service) Input(ctx context.Context, topicID string, data []byte) error 
 	s.tend(ctx, topicID, false)
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	if s.waiting[topicID] {
+	if s.states[topicID] == domain.ClaudeWaitingInput {
 		s.apply(ctx, topicID, domain.InputTyping)
 	}
+	if s.states[topicID] == domain.ClaudeRunning {
+		if t := s.settling[topicID]; t != nil {
+			t.Stop()
+		}
+		s.settling[topicID] = time.AfterFunc(s.cfg.SettleAfter, func() { s.settle(context.WithoutCancel(ctx), topicID) })
+	}
 	return nil
+}
+
+// settle notices that what the user typed stopped Claude (Esc, or a refused
+// permission): no hook reports it.
+func (s *Service) settle(ctx context.Context, topicID string) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	delete(s.settling, topicID)
+	if s.states[topicID] != domain.ClaudeRunning {
+		return
+	}
+	if snap := s.cfg.Terminals.Snapshot(topicID); snap.Running && claude.AtRest(snap.Data) {
+		s.apply(ctx, topicID, domain.InputInterrupt)
+	}
 }
 
 // HookEvent applies what a session's hooks report.
@@ -218,10 +245,10 @@ func (s *Service) apply(ctx context.Context, topicID string, in domain.ClaudeInp
 		s.cfg.Log.Warn("update claude state", "topic", topicID, "input", string(in), "err", err)
 		return
 	}
-	if state == domain.ClaudeWaitingInput {
-		s.waiting[topicID] = true
+	if state == domain.ClaudeNone {
+		delete(s.states, topicID)
 	} else {
-		delete(s.waiting, topicID)
+		s.states[topicID] = state
 	}
 }
 
