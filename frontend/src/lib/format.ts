@@ -1,0 +1,106 @@
+import type { TopicView } from './api'
+
+export type Horizon = 'today' | 'week' | 'month' | 'someday'
+
+export const HORIZONS: { id: Horizon; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'This week' },
+  { id: 'month', label: 'This month' },
+  { id: 'someday', label: 'Someday' },
+]
+
+export function horizonLabel(h: string): string {
+  return HORIZONS.find((x) => x.id === h)?.label ?? h
+}
+
+/** Local calendar day as YYYY-MM-DD. */
+export function localDay(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+export type DueStatus = 'none' | 'overdue' | 'today' | 'soon' | 'later'
+
+/** "soon" means within the next two days. */
+export function dueStatus(due: string, today = localDay()): DueStatus {
+  if (!due) return 'none'
+  if (due < today) return 'overdue'
+  if (due === today) return 'today'
+  const days = (Date.parse(due) - Date.parse(today)) / 86_400_000
+  return days <= 2 ? 'soon' : 'later'
+}
+
+export function dueLabel(due: string, today = localDay()): string {
+  switch (dueStatus(due, today)) {
+    case 'none': return ''
+    case 'overdue': return `was due ${shortDate(due)}`
+    case 'today': return 'due today'
+    default: return `due ${shortDate(due)}`
+  }
+}
+
+export function shortDate(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+/** Short local date for a Unix-ms timestamp. */
+export function dayOf(ms: number): string {
+  return ms ? shortDate(localDay(new Date(ms))) : ''
+}
+
+/** Human "time ago" for a Unix-ms timestamp. */
+export function ago(ms: number, now = Date.now()): string {
+  if (!ms) return ''
+  const s = Math.max(0, Math.round((now - ms) / 1000))
+  if (s < 60) return 'just now'
+  const m = Math.round(s / 60)
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} h ago`
+  const d = Math.round(h / 24)
+  if (d < 30) return `${d} d ago`
+  const mo = Math.round(d / 30)
+  return mo < 12 ? `${mo} mo ago` : `${Math.round(mo / 12)} y ago`
+}
+
+export function claudeStateLabel(state: string): string {
+  switch (state) {
+    case 'running': return 'Claude is working'
+    case 'done_unread': return 'Claude has finished'
+    case 'waiting_input': return 'Claude is waiting for you'
+    case 'idle': return 'Session open'
+    default: return ''
+  }
+}
+
+/**
+ * Urgency rank, lower first: waiting_input > done_unread > overdue >
+ * the rest. Wilting joins once vigor is computed (step 4).
+ */
+export function urgency(t: TopicView, today = localDay()): number {
+  if (t.claudeState === 'waiting_input') return 0
+  if (t.claudeState === 'done_unread') return 1
+  if (dueStatus(t.dueDate, today) === 'overdue') return 2
+  if (dueStatus(t.dueDate, today) === 'today') return 3
+  return 5
+}
+
+export function byUrgency(a: TopicView, b: TopicView): number {
+  return urgency(a) - urgency(b) || a.createdAt - b.createdAt
+}
+
+/** Groups topics by horizon, in horizon order, skipping empty groups. */
+export function groupByHorizon(ts: TopicView[], sort: (a: TopicView, b: TopicView) => number = byUrgency) {
+  return HORIZONS.map((h) => ({ ...h, topics: ts.filter((t) => t.horizon === h.id).sort(sort) })).filter(
+    (g) => g.topics.length > 0,
+  )
+}
+
+/** Next day at 9:00 local time, as Unix ms. */
+export function tomorrowMorning(now = new Date()): number {
+  const d = new Date(now)
+  d.setDate(d.getDate() + 1)
+  d.setHours(9, 0, 0, 0)
+  return d.getTime()
+}

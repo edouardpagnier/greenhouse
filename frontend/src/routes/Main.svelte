@@ -1,0 +1,82 @@
+<!-- Main window: topic list on the left, selected topic on the right. -->
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { Events } from '@wailsio/runtime'
+  import { EVENT_OPEN_TOPIC, TopicService } from '../lib/api'
+  import { topics } from '../lib/topics.svelte'
+  import TopicList from '../lib/components/TopicList.svelte'
+  import TopicPanel from '../lib/components/TopicPanel.svelte'
+  import Herbarium from '../lib/components/Herbarium.svelte'
+  import PlantInput from '../lib/components/PlantInput.svelte'
+
+  let view = $state<'greenhouse' | 'herbarium'>('greenhouse')
+  let selected = $state<string | null>(null)
+  let current = $derived(topics.byId(selected))
+
+  function select(id: string) {
+    view = 'greenhouse'
+    selected = id
+    // Opening a topic counts as tending it.
+    TopicService.Tend(id).catch(() => {})
+  }
+
+  onMount(() =>
+    Events.On(EVENT_OPEN_TOPIC, (ev: { data: string }) => {
+      if (ev.data) select(ev.data)
+    }),
+  )
+</script>
+
+<div class="layout">
+  <aside>
+    <div class="top drag">
+      <nav class="no-drag">
+        <button class="ghost" class:active={view === 'greenhouse'} onclick={() => (view = 'greenhouse')}>Greenhouse</button>
+        <button class="ghost" class:active={view === 'herbarium'} onclick={() => (view = 'herbarium')}>
+          Herbarium {#if topics.herbarium.length}<span class="faint">{topics.herbarium.length}</span>{/if}
+        </button>
+      </nav>
+    </div>
+    <div class="plant-box"><PlantInput onplanted={select} /></div>
+    <div class="list">
+      {#if topics.loaded && topics.active.length === 0}
+        <p class="faint empty">Your greenhouse is empty. Plant a first topic above.</p>
+      {/if}
+      <TopicList items={topics.active} {selected} onselect={select} />
+    </div>
+  </aside>
+
+  <main>
+    {#if view === 'herbarium'}
+      <Herbarium onreplanted={select} />
+    {:else if current && current.status === 'active'}
+      <TopicPanel topic={current} />
+    {:else}
+      <div class="placeholder drag">
+        <p class="faint">Pick a plant to tend, or plant a new topic.</p>
+      </div>
+    {/if}
+    {#if topics.error}<p class="error">{topics.error}</p>{/if}
+  </main>
+</div>
+
+<style>
+  .layout { display: grid; grid-template-columns: 290px 1fr; height: 100%; }
+  aside {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--line);
+    background: var(--bg-sunken);
+    min-height: 0;
+  }
+  .top { height: 52px; display: flex; align-items: flex-end; padding: 0 10px 6px 80px; }
+  nav { display: flex; gap: 2px; }
+  nav button { padding: 3px 8px; color: var(--text-soft); }
+  nav button.active { color: var(--text); background: var(--bg-elev); border-color: var(--line); }
+  .plant-box { padding: 8px 10px 12px; }
+  .list { flex: 1; overflow: auto; padding: 0 6px 12px; }
+  .empty { padding: 0 10px; }
+  main { min-width: 0; min-height: 0; position: relative; background: var(--bg); }
+  .placeholder { height: 100%; display: grid; place-items: center; }
+  .error { position: absolute; bottom: 8px; left: 20px; color: var(--sun); }
+</style>

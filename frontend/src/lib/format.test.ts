@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { byUrgency, dueStatus, groupByHorizon, tomorrowMorning, urgency } from './format'
+import type { TopicView } from './api'
+
+const base: TopicView = {
+  id: 'x', title: 't', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
+  hasSession: false, lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
+  status: 'active', harvestedAt: 0, createdAt: 0, updatedAt: 0, bud: false, dormant: false,
+}
+const topic = (p: Partial<TopicView>): TopicView => ({ ...base, ...p })
+
+describe('dueStatus', () => {
+  const today = '2026-12-09'
+  it('classifies due dates', () => {
+    expect(dueStatus('', today)).toBe('none')
+    expect(dueStatus('2026-12-08', today)).toBe('overdue')
+    expect(dueStatus('2026-12-09', today)).toBe('today')
+    expect(dueStatus('2026-12-11', today)).toBe('soon')
+    expect(dueStatus('2026-12-12', today)).toBe('later')
+  })
+})
+
+describe('urgency', () => {
+  it('orders waiting > done > overdue > rest', () => {
+    const today = '2026-12-09'
+    const ranks = [
+      topic({ claudeState: 'waiting_input' }),
+      topic({ claudeState: 'done_unread' }),
+      topic({ dueDate: '2026-12-01' }),
+      topic({}),
+    ].map((t) => urgency(t, today))
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+    expect(new Set(ranks).size).toBe(4)
+  })
+
+  it('breaks ties by age', () => {
+    const a = topic({ id: 'a', createdAt: 2 })
+    const b = topic({ id: 'b', createdAt: 1 })
+    expect([a, b].sort(byUrgency).map((t) => t.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('groupByHorizon', () => {
+  it('keeps horizon order and skips empty groups', () => {
+    const groups = groupByHorizon([topic({ id: '1', horizon: 'someday' }), topic({ id: '2', horizon: 'today' })])
+    expect(groups.map((g) => g.id)).toEqual(['today', 'someday'])
+  })
+})
+
+describe('tomorrowMorning', () => {
+  it('is 9:00 the next day', () => {
+    const d = new Date(tomorrowMorning(new Date(2026, 11, 31, 22, 15)))
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual([2027, 0, 1, 9, 0])
+  })
+})

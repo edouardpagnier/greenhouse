@@ -1,0 +1,214 @@
+<!-- Right-hand panel of the main window: one topic, editable. -->
+<script lang="ts">
+  import { TopicService, type TopicPatch, type TopicView } from '../api'
+  import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, tomorrowMorning } from '../format'
+  import Sprout from './Sprout.svelte'
+
+  let { topic }: { topic: TopicView } = $props()
+
+  let error = $state('')
+  let showNotes = $state(true)
+  let title = $state('')
+  let notes = $state('')
+  let editingId = ''
+  let notesTimer: ReturnType<typeof setTimeout> | undefined
+
+  // Load the editable copies when switching topics, not on every refresh,
+  // so typing is never overwritten.
+  $effect.pre(() => {
+    if (topic.id !== editingId) {
+      flushNotes()
+      editingId = topic.id
+      title = topic.title
+      notes = topic.notes
+      error = ''
+    }
+  })
+
+  async function save(patch: TopicPatch) {
+    try {
+      await TopicService.Update(topic.id, patch)
+      error = ''
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  function saveTitle() {
+    if (title.trim() && title !== topic.title) save({ title })
+    else title = topic.title
+  }
+
+  function onNotesInput() {
+    clearTimeout(notesTimer)
+    const id = topic.id
+    notesTimer = setTimeout(() => {
+      notesTimer = undefined
+      TopicService.Update(id, { notes }).catch((e) => (error = String(e)))
+    }, 600)
+  }
+
+  function flushNotes() {
+    if (notesTimer && editingId) {
+      clearTimeout(notesTimer)
+      notesTimer = undefined
+      TopicService.Update(editingId, { notes }).catch(() => {})
+    }
+  }
+
+  async function chooseFolder() {
+    try {
+      const path = await TopicService.PickFolder()
+      if (path) await save({ folder: path })
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  async function snooze(until: number) {
+    try {
+      await TopicService.Snooze(topic.id, until)
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  async function harvest() {
+    try {
+      await TopicService.Harvest(topic.id)
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  const snoozeOptions = [
+    { label: '30 min', at: () => Date.now() + 30 * 60_000 },
+    { label: '1 hour', at: () => Date.now() + 60 * 60_000 },
+    { label: 'Tomorrow morning', at: () => tomorrowMorning() },
+  ]
+</script>
+
+<article>
+  <header class="drag">
+    <Sprout size={34} bud={topic.bud} dormant={topic.dormant} />
+    <div class="heading">
+      <input
+        class="title no-drag"
+        type="text"
+        bind:value={title}
+        onblur={saveTitle}
+        onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
+        aria-label="Title"
+        maxlength="200"
+      />
+      <div class="meta">
+        {#if claudeStateLabel(topic.claudeState)}
+          <span class="chip" class:bud={topic.bud}>{claudeStateLabel(topic.claudeState)}</span>
+        {/if}
+        {#if topic.dormant}
+          <span class="chip frost">dormant until {new Date(topic.dormantUntil).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+        {/if}
+        {#if topic.dueDate}<span class="chip">{dueLabel(topic.dueDate)}</span>{/if}
+        <span class="faint">planted {dayOf(topic.createdAt)} · tended {ago(topic.lastUserActivityAt)}</span>
+      </div>
+    </div>
+  </header>
+
+  {#if topic.status === 'active'}
+    <div class="fields">
+      <label>
+        <span>Horizon</span>
+        <select value={topic.horizon} onchange={(e) => save({ horizon: e.currentTarget.value })}>
+          {#each HORIZONS as h (h.id)}<option value={h.id}>{h.label}</option>{/each}
+        </select>
+      </label>
+      <label>
+        <span>Due</span>
+        <input type="date" value={topic.dueDate} onchange={(e) => save({ dueDate: e.currentTarget.value })} />
+      </label>
+      <div class="folder">
+        <span>Folder</span>
+        {#if topic.folder}
+          <code class="mono" title={topic.folder}>{topic.folder}</code>
+          <button class="ghost" onclick={() => save({ folder: '' })} title="Use the topic's own scratch folder">Use scratch</button>
+        {:else}
+          <span class="muted">Scratch folder</span>
+        {/if}
+        <button onclick={chooseFolder}>Choose…</button>
+      </div>
+    </div>
+    {#if topic.hasSession}
+      <p class="faint hint">Changing the folder starts a new Claude session (sessions are stored per folder).</p>
+    {/if}
+  {/if}
+
+  <section class="notes">
+    <button class="ghost toggle" onclick={() => (showNotes = !showNotes)} aria-expanded={showNotes}>
+      {showNotes ? '▾' : '▸'} Notes
+    </button>
+    {#if showNotes}
+      <textarea
+        bind:value={notes}
+        oninput={onNotesInput}
+        onblur={flushNotes}
+        placeholder="Markdown notes…"
+        readonly={topic.status !== 'active'}
+      ></textarea>
+    {/if}
+  </section>
+
+  <section class="terminal-placeholder">
+    <p class="faint">The Claude Code terminal for this topic arrives in step 2.</p>
+  </section>
+
+  {#if topic.status === 'active'}
+    <footer>
+      <div class="snooze">
+        <span class="muted">Let it rest:</span>
+        {#each snoozeOptions as o (o.label)}
+          <button onclick={() => snooze(o.at())}>{o.label}</button>
+        {/each}
+        {#if topic.dormant}<button class="ghost" onclick={() => snooze(0)}>Wake up</button>{/if}
+      </div>
+      <button class="primary" onclick={harvest}>Harvest</button>
+    </footer>
+  {/if}
+
+  {#if error}<p class="error">{error}</p>{/if}
+</article>
+
+<style>
+  article { display: flex; flex-direction: column; height: 100%; padding: 0 20px 16px; gap: 12px; }
+  header { display: flex; align-items: center; gap: 12px; padding-top: 22px; }
+  .heading { flex: 1; min-width: 0; }
+  .title {
+    width: 100%;
+    font-size: 19px;
+    font-weight: 600;
+    border-color: transparent;
+    background: transparent;
+    padding: 2px 6px;
+    margin-left: -6px;
+  }
+  .title:hover, .title:focus { border-color: var(--line); background: var(--bg-elev); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+  .fields { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .fields label, .folder { display: flex; align-items: center; gap: 6px; }
+  .fields span:first-child { color: var(--text-soft); }
+  .folder code { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+  .hint { margin: -6px 0 0; font-size: 11px; }
+  .notes textarea { width: 100%; min-height: 90px; resize: vertical; margin-top: 4px; font-family: var(--font); }
+  .toggle { padding-left: 0; color: var(--text-soft); }
+  .terminal-placeholder {
+    flex: 1;
+    min-height: 120px;
+    display: grid;
+    place-items: center;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    background: var(--bg-sunken);
+  }
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .snooze { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .error { margin: 0; color: var(--sun); }
+</style>

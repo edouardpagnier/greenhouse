@@ -1,0 +1,119 @@
+/* Greenhouse: sober, warm, readable. Follows the system light/dark mode.
+   Never alarming: no red, the worst state is a muted, wilted tone. */
+
+:root {
+  --bg: #f7f4ee;
+  --bg-elev: #fffdf9;
+  --bg-sunken: #efeae1;
+  --line: #e2dbcf;
+  --text: #2d2a24;
+  --text-soft: #6f685c;
+  --text-faint: #9c9486;
+  --leaf: #4f8a4b;
+  --leaf-soft: #dcebd5;
+  --bud: #c77d9b;
+  --bud-soft: #f5e3ea;
+  --sun: #c99a3b;
+  --sun-soft: #f6ead0;
+  --frost: #6f8fae;
+  --frost-soft: #e1eaf3;
+  --focus: #4f8a4b66;
+  --radius: 10px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1d1a;
+    --bg-elev: #242622;
+    --bg-sunken: #171815;
+    --line: #34372f;
+    --text: #e9e6de;
+    --text-soft: #a9a497;
+    --text-faint: #777267;
+    --leaf: #8cc47f;
+    --leaf-soft: #2c3a28;
+    --bud: #e0a3bd;
+    --bud-soft: #40303a;
+    --sun: #e0b65e;
+    --sun-soft: #3d3423;
+    --frost: #9db7d1;
+    --frost-soft: #2a3440;
+    --focus: #8cc47f66;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+input, textarea, select, button { font: inherit; color: inherit; }
+
+input[type="text"], input[type="date"], input[type="number"], textarea, select {
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 5px 8px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  border-radius: 7px;
+  padding: 4px 10px;
+}
+button:hover { background: var(--bg-sunken); }
+button.primary { background: var(--leaf); border-color: var(--leaf); color: var(--bg-elev); }
+button.primary:hover { filter: brightness(1.06); }
+button.ghost { border-color: transparent; background: transparent; }
+button.ghost:hover { background: var(--bg-sunken); }
+button:disabled { opacity: .5; cursor: default; }
+
+.drag { --wails-draggable: drag; }
+.no-drag { --wails-draggable: no-drag; }
+
+.muted { color: var(--text-soft); }
+.faint { color: var(--text-faint); }
+.mono { font-family: var(--mono); font-size: 12px; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  background: var(--bg-sunken);
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.chip.bud { background: var(--bud-soft); color: var(--bud); }
+.chip.sun { background: var(--sun-soft); color: var(--sun); }
+.chip.frost { background: var(--frost-soft); color: var(--frost); }
+.chip.leaf { background: var(--leaf-soft); color: var(--leaf); }
