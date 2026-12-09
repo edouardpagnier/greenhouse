@@ -273,22 +273,28 @@ func (g *Garden) Replant(ctx context.Context, id string) (domain.Topic, error) {
 }
 
 // Purge removes a harvested topic from the herbarium and deletes its scratch
-// folder. The caller must have asked the user for confirmation. Folders
+// folder and recordings. The caller must have asked the user for confirmation. Folders
 // chosen by the user are never touched.
 func (g *Garden) Purge(ctx context.Context, id string) error {
 	_, err := g.mutate(ctx, id, "purged", func(t *domain.Topic, now time.Time) error {
 		if t.Status != domain.StatusHarvested {
 			return errors.New("only harvested topics can be purged")
 		}
-		return g.purge(t)
+		return g.purge(ctx, t)
 	})
 	return err
 }
 
 // purge deletes what Greenhouse holds about a topic, except its row.
-func (g *Garden) purge(t *domain.Topic) error {
+func (g *Garden) purge(ctx context.Context, t *domain.Topic) error {
 	if err := g.paths.RemoveScratchDir(t.ID); err != nil {
 		return fmt.Errorf("remove scratch folder: %w", err)
+	}
+	if err := g.paths.RemoveMeetings(t.ID); err != nil {
+		return fmt.Errorf("remove recordings: %w", err)
+	}
+	if err := g.store.DeleteMeetingsOf(ctx, t.ID); err != nil {
+		return err
 	}
 	t.Status = domain.StatusPurged
 	t.ClaudeState = domain.ClaudeNone

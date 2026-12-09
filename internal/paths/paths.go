@@ -4,6 +4,7 @@
 //
 //	greenhouse.db         SQLite database
 //	scratch/<topic-id>/   per-topic scratch working directory for Claude Code
+//	meetings/<topic-id>/<meeting-id>/  audio of the recorded meetings
 //	run/                  runtime files (generated Claude Code settings)
 //	logs/                 application logs
 package paths
@@ -87,9 +88,29 @@ func (p Paths) RemoveScratchDir(topicID string) error {
 	return os.RemoveAll(dir)
 }
 
+// MeetingsRoot is the parent of all recordings. They stay out of the topic's
+// working directory, which may be a shared repository.
+func (p Paths) MeetingsRoot() string { return filepath.Join(p.Root, "meetings") }
+
+// MeetingDir holds the files of one meeting.
+func (p Paths) MeetingDir(topicID, meetingID string) (string, error) {
+	if !domain.IsID(topicID) || !domain.IsID(meetingID) {
+		return "", errors.New("invalid meeting id")
+	}
+	return filepath.Join(p.MeetingsRoot(), topicID, meetingID), nil
+}
+
+// RemoveMeetings deletes the recordings of a topic.
+func (p Paths) RemoveMeetings(topicID string) error {
+	if !domain.IsID(topicID) {
+		return errors.New("invalid topic id")
+	}
+	return os.RemoveAll(filepath.Join(p.MeetingsRoot(), topicID))
+}
+
 // EnsureBase creates the private directories Greenhouse writes to.
 func (p Paths) EnsureBase() error {
-	for _, dir := range []string{p.Root, p.RunDir(), p.LogDir(), p.ScratchRoot()} {
+	for _, dir := range []string{p.Root, p.RunDir(), p.LogDir(), p.ScratchRoot(), p.MeetingsRoot()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}

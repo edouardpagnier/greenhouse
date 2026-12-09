@@ -190,7 +190,7 @@ func (g *Garden) TopicsIn(ctx context.Context, id string) ([]domain.Topic, error
 }
 
 // RemoveGreenhouseAndTopics deletes a greenhouse with its topics, harvested
-// ones included, and their scratch folders. The caller must have asked the
+// ones included, with their scratch folders and recordings. The caller must have asked the
 // user for confirmation and ended the topics' sessions. Folders chosen by the
 // user are never touched. One greenhouse always remains.
 func (g *Garden) RemoveGreenhouseAndTopics(ctx context.Context, id string) error {
@@ -212,7 +212,7 @@ func (g *Garden) RemoveGreenhouseAndTopics(ctx context.Context, id string) error
 	}
 	defer g.pub.TopicsChanged() // even if it stops halfway
 	for _, t := range ts {
-		if err := g.purge(&t); err != nil {
+		if err := g.purge(ctx, &t); err != nil {
 			return err
 		}
 		t.UpdatedAt = g.clock.Now()
