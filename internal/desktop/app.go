@@ -132,6 +132,7 @@ func Run(assets fs.FS) error {
 			application.NewService(terminals),
 			application.NewService(appSvc),
 			application.NewService(settings),
+			application.NewService(&GreenhouseService{garden: g, sessions: sessions}),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac: application.MacOptions{

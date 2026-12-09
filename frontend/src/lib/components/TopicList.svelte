@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { TopicView } from '../api'
   import { groupByHorizon } from '../format'
+  import GreenhouseDot from './GreenhouseDot.svelte'
   import Plant from './Plant.svelte'
   import TopicChip from './TopicChip.svelte'
 
@@ -24,6 +25,7 @@
           <button class="row" class:selected={t.id === selected} onclick={() => onselect(t.id)}>
             <Plant topic={t} height={compact ? 24 : 28} />
             <span class="title">{t.title}</span>
+            <GreenhouseDot topic={t} />
             <TopicChip topic={t} />
           </button>
         </li>

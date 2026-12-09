@@ -25,7 +25,7 @@
         claudeState: state, hasSession: false, bud: state === 'waiting_input' || state === 'done_unread',
         size: SIZES[(i * 3 + 1) % 5], vigor: i === 5 ? 1 : VIGORS[(i * 2) % 7], wilting: false, dormant: i === 5,
         lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
-        status: 'active', harvestedAt: 0, createdAt: i, updatedAt: 0,
+        greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: i, updatedAt: 0,
       }
     }),
   )

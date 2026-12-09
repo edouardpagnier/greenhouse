@@ -8,17 +8,22 @@
   import TopicList from '../lib/components/TopicList.svelte'
   import TopicPanel from '../lib/components/TopicPanel.svelte'
   import GreenhouseView from '../lib/components/GreenhouseView.svelte'
+  import Greenhouses from '../lib/components/Greenhouses.svelte'
+  import GreenhouseSwitcher from '../lib/components/GreenhouseSwitcher.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
   import Settings from '../lib/components/Settings.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
-  let view = $state<'greenhouse' | 'herbarium' | 'settings'>('greenhouse')
+  let view = $state<'greenhouse' | 'herbarium' | 'settings' | 'greenhouses'>('greenhouse')
   let selected = $state<string | null>(null)
   let current = $derived(topics.byId(selected))
 
   function select(id: string) {
     view = 'greenhouse'
     selected = id
+    // Opened from elsewhere (a reminder, say): follow it to its greenhouse.
+    const t = topics.byId(id)
+    if (t && topics.current && t.greenhouseId !== topics.current) void topics.choose(t.greenhouseId)
     // Opening a topic counts as tending it.
     TopicService.Tend(id).catch(() => {})
   }
@@ -27,6 +32,11 @@
   function showGreenhouse() {
     view = 'greenhouse'
     selected = null
+  }
+
+  /** Choosing a greenhouse shows it, or its herbarium if that is on screen. */
+  function greenhouseChosen() {
+    if (view !== 'herbarium') showGreenhouse()
   }
 
   // The backend needs to know what is on screen: Claude finishing in the
@@ -61,16 +71,17 @@
       <nav class="no-drag">
         <button class="ghost" class:active={view === 'greenhouse'} onclick={showGreenhouse}>Greenhouse</button>
         <button class="ghost" class:active={view === 'herbarium'} onclick={() => (view = 'herbarium')}>
-          Herbarium {#if topics.herbarium.length}<span class="faint">{topics.herbarium.length}</span>{/if}
+          Herbarium {#if topics.visibleHerbarium.length}<span class="faint">{topics.visibleHerbarium.length}</span>{/if}
         </button>
       </nav>
     </div>
+    <div class="switch"><GreenhouseSwitcher onchosen={greenhouseChosen} onedit={() => (view = 'greenhouses')} /></div>
     <div class="plant-box"><PlantInput onplanted={select} /></div>
     <div class="list">
-      {#if topics.loaded && topics.active.length === 0}
-        <p class="faint empty">Your greenhouse is empty. Plant a first topic above.</p>
+      {#if topics.loaded && topics.visible.length === 0}
+        <p class="faint empty">This greenhouse is empty. Plant a topic above.</p>
       {/if}
-      <TopicList items={topics.active} {selected} onselect={select} />
+      <TopicList items={topics.visible} {selected} onselect={select} />
     </div>
     <footer>
       <button class="ghost" class:active={view === 'settings'} onclick={() => (view = 'settings')}>Settings</button>
@@ -82,13 +93,15 @@
       <Herbarium onreplanted={select} />
     {:else if view === 'settings'}
       <Settings />
+    {:else if view === 'greenhouses'}
+      <Greenhouses />
     {:else if current && current.status === 'active'}
       <TopicPanel topic={current} />
-    {:else if topics.active.length}
-      <GreenhouseView items={topics.active} onselect={select} />
+    {:else if topics.visible.length}
+      <GreenhouseView items={topics.visible} onselect={select} />
     {:else}
       <div class="placeholder drag">
-        <p class="faint">Plant a first topic to start your greenhouse.</p>
+        <p class="faint">Plant a topic to start this greenhouse.</p>
       </div>
     {/if}
     {#if topics.error}<p class="error">{topics.error}</p>{/if}
@@ -109,6 +122,7 @@
   footer { padding: 6px 10px; border-top: 1px solid var(--line); }
   nav button, footer button { padding: 3px 8px; color: var(--text-soft); }
   nav button.active, footer button.active { color: var(--text); background: var(--bg-elev); border-color: var(--line); }
+  .switch { padding: 6px 10px 0; }
   .plant-box { padding: 8px 10px 12px; }
   .list { flex: 1; overflow: auto; padding: 0 6px 12px; }
   .empty { padding: 0 10px; }

@@ -3,6 +3,7 @@
   import { AppService } from '../lib/api'
   import { topics } from '../lib/topics.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
+  import GreenhouseSwitcher from '../lib/components/GreenhouseSwitcher.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
   let buds = $derived(topics.active.filter((t) => t.bud).length)
@@ -14,12 +15,13 @@
     {#if buds}<span class="chip bud">{buds} waiting for you</span>{/if}
     <button class="ghost open" onclick={() => AppService.ShowMain()}>Open</button>
   </header>
+  {#if topics.greenhouses.length > 1}<div class="switch"><GreenhouseSwitcher /></div>{/if}
   <div class="plant-box"><PlantInput /></div>
   <div class="list">
-    {#if topics.loaded && topics.active.length === 0}
+    {#if topics.loaded && topics.visible.length === 0}
       <p class="faint empty">Nothing growing yet.</p>
     {/if}
-    <TopicList items={topics.active} compact onselect={(id) => AppService.OpenTopic(id)} />
+    <TopicList items={topics.visible} compact onselect={(id) => AppService.OpenTopic(id)} />
   </div>
   <footer>
     <button class="ghost faint" onclick={() => AppService.OpenSettings()}>Settings</button>
@@ -39,6 +41,7 @@
   }
   header { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
   .open { margin-left: auto; }
+  .switch { padding: 0 8px 4px; }
   .plant-box { padding: 4px 12px 10px; }
   .list { flex: 1; overflow: auto; padding: 0 4px; }
   .empty { padding: 0 12px; }

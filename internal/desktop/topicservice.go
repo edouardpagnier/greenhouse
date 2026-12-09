@@ -44,16 +44,17 @@ func (s *TopicService) Get(ctx context.Context, id string) (TopicView, error) {
 	return s.view(ctx, t), err
 }
 
-// Plant creates a topic. An empty horizon means "today".
-func (s *TopicService) Plant(ctx context.Context, title, horizon string) (TopicView, error) {
-	t, err := s.garden.Plant(ctx, title, domain.Horizon(horizon))
+// Plant creates a topic. An empty greenhouse means the last one chosen, an
+// empty horizon "today".
+func (s *TopicService) Plant(ctx context.Context, greenhouseID, title, horizon string) (TopicView, error) {
+	t, err := s.garden.PlantIn(ctx, greenhouseID, title, domain.Horizon(horizon))
 	return s.view(ctx, t), err
 }
 
 // Update applies a partial update.
 func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (TopicView, error) {
 	gp := garden.Patch{
-		Title: p.Title, Notes: p.Notes, DueDate: p.DueDate, Folder: p.Folder, StaleAfterMinutes: p.StaleAfterMinutes,
+		Title: p.Title, Notes: p.Notes, DueDate: p.DueDate, Folder: p.Folder, StaleAfterMinutes: p.StaleAfterMinutes, GreenhouseID: p.GreenhouseID,
 	}
 	if p.Horizon != nil {
 		h := domain.Horizon(*p.Horizon)

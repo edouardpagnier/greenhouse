@@ -4,6 +4,7 @@
   import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, snoozeLabel, toDateTimeInput, tomorrowMorning } from '../format'
   import Plant from './Plant.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
+  import { topics } from '../topics.svelte'
   import { terminals } from '../terminals.svelte'
 
   let { topic }: { topic: TopicView } = $props()
@@ -148,6 +149,12 @@
 
   {#if topic.status === 'active'}
     <div class="fields">
+      <label>
+        <span>Greenhouse</span>
+        <select value={topic.greenhouseId} onchange={(e) => save({ greenhouseId: e.currentTarget.value })}>
+          {#each topics.greenhouses as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+        </select>
+      </label>
       <label>
         <span>Horizon</span>
         <select value={topic.horizon} onchange={(e) => save({ horizon: e.currentTarget.value })}>

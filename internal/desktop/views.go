@@ -10,10 +10,11 @@ import (
 // TopicView is what the frontend receives for a topic. Times are Unix
 // milliseconds (0 = unset) to keep the TypeScript side simple.
 type TopicView struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Notes   string `json:"notes"`
-	Horizon string `json:"horizon"`
+	ID           string `json:"id"`
+	GreenhouseID string `json:"greenhouseId"`
+	Title        string `json:"title"`
+	Notes        string `json:"notes"`
+	Horizon      string `json:"horizon"`
 	// DueDate is YYYY-MM-DD, or "" when unset.
 	DueDate string `json:"dueDate"`
 	// Folder is the chosen working directory, or "" for the scratch folder.
@@ -55,12 +56,15 @@ type TopicPatch struct {
 	Folder *string `json:"folder,omitempty"`
 	// StaleAfterMinutes: 0 resets to the horizon default.
 	StaleAfterMinutes *int `json:"staleAfterMinutes,omitempty"`
+	// GreenhouseID moves the topic.
+	GreenhouseID *string `json:"greenhouseId,omitempty"`
 }
 
 func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
 	p := plant.Of(t, now, delays)
 	v := TopicView{
 		ID:                 t.ID,
+		GreenhouseID:       t.GreenhouseID,
 		Title:              t.Title,
 		Notes:              t.Notes,
 		Horizon:            string(t.Horizon),

@@ -23,6 +23,7 @@
   --pot: #c98f6b;
   --pot-rim: #d6a17f;
   --soil: #7b6753;
+  --plum: #8a6aa8;
   --radius: 10px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
@@ -52,6 +53,7 @@
     --pot: #a8714f;
     --pot-rim: #b98362;
     --soil: #57483a;
+    --plum: #b79ad1;
   }
 }
 
@@ -127,3 +129,12 @@ button:disabled { opacity: .5; cursor: default; }
 .chip.sun { background: var(--sun-soft); color: var(--sun); }
 .chip.frost { background: var(--frost-soft); color: var(--frost); }
 .chip.leaf { background: var(--leaf-soft); color: var(--leaf); }
+
+/* Colour of a greenhouse. */
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); }
+.dot.leaf { background: var(--leaf); }
+.dot.frost { background: var(--frost); }
+.dot.bud { background: var(--bud); }
+.dot.sun { background: var(--sun); }
+.dot.clay { background: var(--pot); }
+.dot.plum { background: var(--plum); }

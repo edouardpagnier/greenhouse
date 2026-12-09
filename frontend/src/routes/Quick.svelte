@@ -12,7 +12,7 @@
 </script>
 
 <div class="quick drag">
-  <PlantInput bind:this={field} autofocus onplanted={() => AppService.HideQuick()} />
+  <PlantInput bind:this={field} autofocus anywhere onplanted={() => AppService.HideQuick()} />
   <p class="faint">Enter to plant it for today · Esc to close</p>
 </div>
 

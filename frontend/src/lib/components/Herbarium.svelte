@@ -2,6 +2,7 @@
 <script lang="ts">
   import { TopicService } from '../api'
   import { dayOf as day } from '../format'
+  import GreenhouseDot from './GreenhouseDot.svelte'
   import { topics } from '../topics.svelte'
 
   let { onreplanted }: { onreplanted: (id: string) => void } = $props()
@@ -34,12 +35,13 @@
     <p class="muted">Everything you have harvested. Replant a topic to pick it up again.</p>
   </header>
 
-  {#if topics.herbarium.length === 0}
+  {#if topics.visibleHerbarium.length === 0}
     <p class="faint empty">Nothing harvested yet. Finished topics will be pressed here.</p>
   {:else}
     <ul>
-      {#each topics.herbarium as t (t.id)}
+      {#each topics.visibleHerbarium as t (t.id)}
         <li>
+          <GreenhouseDot topic={t} />
           <div class="info">
             <span class="title">{t.title}</span>
             <span class="faint">planted {day(t.createdAt)} · harvested {day(t.harvestedAt)}</span>

@@ -1,11 +1,13 @@
 // Single import point for the generated Wails bindings.
 export {
   AppService,
+  GreenhouseService,
   SettingsService,
   TerminalService,
   TopicService,
 } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/desktop'
 export type {
+  GreenhouseInfo,
   SettingsStatus,
   SettingsView,
   TermState,

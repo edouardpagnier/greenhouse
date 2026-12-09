@@ -26,7 +26,7 @@ func newQuickPlant(app *application.App) *quickPlant {
 		Name:            "quick",
 		Title:           "Plant a topic",
 		Width:           520,
-		Height:          92,
+		Height:          116,
 		URL:             "/#/quick",
 		Frameless:       true,
 		Hidden:          true,

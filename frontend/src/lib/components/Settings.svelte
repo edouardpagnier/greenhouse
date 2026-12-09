@@ -146,6 +146,7 @@
 
       <section>
         <h3>Reminders</h3>
+        <p class="hint">A greenhouse can have its own days and quiet hours: see Edit, next to the greenhouses.</p>
         <label class="row">
           <span>Send notifications</span>
           <input type="checkbox" checked={settings.reminders} onchange={(e) => save({ reminders: e.currentTarget.checked })} />

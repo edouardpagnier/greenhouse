@@ -2,7 +2,7 @@
 // Opens the real windows with a fake backend.
 import { flushSync, mount, unmount, type Component } from 'svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { SettingsView, TopicView } from '../lib/api'
+import type { GreenhouseInfo, SettingsView, TopicView } from '../lib/api'
 
 const { backend, listeners } = vi.hoisted(() => ({
   listeners: new Map<string, (ev: { data?: unknown }) => void>(),
@@ -12,6 +12,9 @@ const { backend, listeners } = vi.hoisted(() => ({
       Plant: vi.fn(async () => ({ id: 'new' })),
     },
     AppService: { ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
+    GreenhouseService: {
+      List: vi.fn(), Choose: vi.fn(), Save: vi.fn(), Add: vi.fn(), Order: vi.fn(), Remove: vi.fn(), RemoveWithTopics: vi.fn(),
+    },
     SettingsService: { Get: vi.fn(), Status: vi.fn(), Save: vi.fn(), Defaults: vi.fn(), SetOpenAtLogin: vi.fn() },
   },
 }))
@@ -39,13 +42,21 @@ import { topics } from '../lib/topics.svelte'
 const topic: TopicView = {
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
   hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
-  status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, dormant: false,
+  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, dormant: false,
   size: 'sprout', vigor: 1, wilting: false,
 }
 const defaults: SettingsView = {
   reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
   quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '',
 }
+
+const greenhouse = (id: string, name: string, color: string): GreenhouseInfo => ({
+  id, name, color, ownSchedule: false, reminders: true, days: [0, 1, 2, 3, 4, 5, 6],
+  quietHours: true, quietFrom: '22:00', quietTo: '08:00',
+})
+const home = greenhouse('g1', 'Home', 'leaf')
+const work = greenhouse('g2', 'Work', 'frost')
+let houses: { items: GreenhouseInfo[]; current: string; plantIn: string }
 
 let saved: SettingsView
 let app: Record<string, unknown> | undefined
@@ -85,6 +96,15 @@ async function fill(label: string, value: string) {
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   saved = { ...defaults }
+  houses = { items: [home], current: '', plantIn: 'g1' }
+  backend.GreenhouseService.List.mockImplementation(async () => ({ ...houses }))
+  backend.GreenhouseService.Choose.mockImplementation(async (id: string) => {
+    houses.current = id
+    if (id) houses.plantIn = id
+  })
+  backend.GreenhouseService.Save.mockImplementation(async (g: GreenhouseInfo) => {
+    houses.items = houses.items.map((o) => (o.id === g.id ? g : o))
+  })
   backend.TopicService.Active.mockResolvedValue([topic])
   backend.SettingsService.Get.mockImplementation(async () => ({ ...saved }))
   backend.SettingsService.Status.mockResolvedValue({ notificationsAllowed: true, shortcutActive: true, openAtLogin: false })
@@ -199,6 +219,135 @@ it('plants from the quick window and closes it', async () => {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   input.form!.requestSubmit()
   await settle()
-  expect(backend.TopicService.Plant).toHaveBeenCalledWith('Call the bank', 'today')
+  expect(backend.TopicService.Plant).toHaveBeenCalledWith('', 'Call the bank', 'today')
   expect(backend.AppService.HideQuick).toHaveBeenCalled()
+})
+
+const report: TopicView = { ...topic, id: 'b', title: 'Write the report', greenhouseId: 'g2' }
+const titles = () => [...document.querySelectorAll('aside .row .title')].map((e) => e.textContent)
+
+it('shows one greenhouse or all', async () => {
+  houses.items = [home, work]
+  backend.TopicService.Active.mockResolvedValue([topic, report])
+  await open(Main)
+  expect(titles()).toEqual(['Fix the DNS', 'Write the report'])
+  await click('Work')
+  expect(titles()).toEqual(['Write the report'])
+  expect(backend.GreenhouseService.Choose).toHaveBeenLastCalledWith('g2')
+  // A reminder opens a topic of another greenhouse.
+  listeners.get('open')!({ data: 'a' })
+  await settle()
+  expect(titles()).toEqual(['Fix the DNS'])
+  expect(find('Start Claude')).toBeDefined()
+  await click('All')
+  expect(titles()).toHaveLength(2)
+  expect(find('Start Claude')).toBeUndefined()
+})
+
+it('plants in the greenhouse chosen with the arrows', async () => {
+  houses.items = [home, work]
+  await open(Quick)
+  const input = find('New topic title') as HTMLInputElement
+  expect(document.querySelector('.target')!.textContent).toContain('Home')
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+  await settle()
+  expect(document.querySelector('.target')!.textContent).toContain('Work')
+  input.value = 'Call the client'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.form!.requestSubmit()
+  await settle()
+  expect(backend.TopicService.Plant).toHaveBeenCalledWith('g2', 'Call the client', 'today')
+})
+
+it('plants in the greenhouse on screen', async () => {
+  houses = { items: [home, work], current: 'g2', plantIn: 'g1' }
+  await open(Main)
+  expect(document.querySelector('.target')).toBeNull()
+  const input = find('New topic title') as HTMLInputElement
+  input.value = 'Call the client'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.form!.requestSubmit()
+  await settle()
+  expect(backend.TopicService.Plant).toHaveBeenCalledWith('g2', 'Call the client', 'today')
+})
+
+it('edits greenhouses', async () => {
+  await open(Main)
+  await click('Add a greenhouse')
+  expect(find('Delete…')).toBeUndefined() // the only one
+  backend.GreenhouseService.Add.mockImplementation(async () => void (houses.items = [home, work]))
+  const input = find('New greenhouse name') as HTMLInputElement
+  input.value = 'Work'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.form!.requestSubmit()
+  await settle()
+  const section = () => document.querySelector<HTMLElement>('section[aria-label="Work"]')!
+  const inWork = (label: string) =>
+    [...section().querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === label || b.ariaLabel === label || b.getAttribute('aria-label') === label)!
+
+  const schedule = section().querySelector<HTMLSelectElement>('select')!
+  schedule.value = 'own'
+  schedule.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+  inWork('Sat').click()
+  await settle()
+  inWork('Sun').click()
+  await settle()
+  expect(houses.items[1]).toEqual({ ...work, ownSchedule: true, days: [1, 2, 3, 4, 5] })
+
+  inWork('Move up').click()
+  await settle()
+  expect(backend.GreenhouseService.Order).toHaveBeenCalledWith(['g2', 'g1'])
+
+  inWork('Delete…').click()
+  await settle()
+  expect(backend.GreenhouseService.Remove).not.toHaveBeenCalled()
+  inWork('Delete greenhouse').click()
+  await settle()
+  expect(backend.GreenhouseService.Remove).toHaveBeenCalledWith('g2', 'g1')
+})
+
+it('moves the topics of a deleted greenhouse unless told otherwise', async () => {
+  houses.items = [home, work]
+  backend.TopicService.Active.mockResolvedValue([topic, report])
+  await open(Main)
+  await click('Edit')
+  const section = document.querySelector<HTMLElement>('section[aria-label="Work"]')!
+  const press = async (text: string) => {
+    ;[...section.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!.click()
+    await settle()
+  }
+  await press('Delete…')
+  await press('Delete greenhouse')
+  expect(backend.GreenhouseService.Remove).toHaveBeenCalledWith('g2', 'g1')
+
+  await press('Delete…')
+  section.querySelector<HTMLInputElement>('input[value="delete"]')!.click()
+  await settle()
+  expect(section.textContent).toContain('cannot be undone')
+  await press('Keep')
+  await press('Delete…') // starts again from the safe choice
+  expect(section.textContent).not.toContain('cannot be undone')
+  section.querySelector<HTMLInputElement>('input[value="delete"]')!.click()
+  await settle()
+  expect(backend.GreenhouseService.RemoveWithTopics).not.toHaveBeenCalled()
+  await press('Delete greenhouse and 1 topic')
+  expect(backend.GreenhouseService.RemoveWithTopics).toHaveBeenCalledWith('g2', 1)
+})
+
+it('always shows the greenhouse of a topic, and moves it', async () => {
+  const update = vi.fn(async () => {})
+  Object.assign(backend.TopicService, { Update: update })
+  await open(Main)
+  listeners.get('open')!({ data: 'a' })
+  await settle()
+  const select = () => document.querySelector<HTMLSelectElement>('article .fields select')!
+  expect([...select().options].map((o) => o.text)).toEqual(['Home'])
+  houses.items = [home, work]
+  listeners.get('topics')!({})
+  await settle()
+  select().value = 'g2'
+  select().dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+  expect(update).toHaveBeenCalledWith('a', { greenhouseId: 'g2' })
 })
