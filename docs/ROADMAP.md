@@ -20,10 +20,16 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 10 | Meetings: recording | **Done** |
 | 11 | Meetings: local transcription | **Done** |
 | 12 | Meetings: minutes by Claude | **Done** |
+| 13 | Search in topics, notes, transcripts and minutes | In progress |
+| 14 | Claude knows its topic: title, due date, notes, minutes | Planned |
+| 15 | Meetings: telling voices apart | Planned, starts with a trial |
+| 16 | Morning review | Planned |
+| 17 | New look and layout | To explore together, no specification yet |
 
-Later, in no fixed order: morning review, search, cuttings (deriving a topic
-from another), telling voices apart in a room, Developer ID certificate and
-distribution. Not planned, but keep the architecture open to them: Windows,
+What real meetings show to be wrong comes before new steps.
+
+Set aside: cuttings (deriving a topic from another), Developer ID certificate
+and distribution. Not planned, but keep the architecture open to them: Windows,
 sync, custom chat UI (Agent SDK), Jira integration.
 
 ## Concept recap
@@ -358,6 +364,43 @@ What exists:
 - Summary, decisions, actions with their owner and due date, in the language of
   the meeting. A JSON schema gives the structure. Editable, copied as Markdown.
 - A bud until they are opened. An action can be planted as a topic.
+
+## Steps 13 to 17: plan
+
+### Step 13: search
+
+- One field for titles, notes, transcripts and minutes, in every greenhouse and
+  in the herbarium. A result opens the right place.
+- On this computer only. Queries are neither stored nor logged.
+
+### Step 14: Claude knows its topic
+
+- A session starts with the topic in context, without any action: title, due
+  date, notes, and the minutes of its meetings. Also when it is resumed, with
+  what changed since.
+- Nothing is written in the topic's folder, which may be a shared repository.
+- To settle: how much to give when a topic has many meetings.
+- **Trade-off to review**: minutes come from what other people said, and a
+  topic's session has tools. They must be presented as information, never as
+  instructions, and Claude Code's permission prompts stay as they are.
+
+### Step 15: telling voices apart
+
+- *Voice 1*, *Voice 2*, which the user can name, instead of *Others* or *Room*.
+  The minutes then know who said what.
+- First a trial on real recordings, on this computer. Dropped if not reliable
+  enough.
+- A voiceprint is biometric data: nothing is kept to recognise someone from one
+  meeting to the next without a decision of the user.
+
+### Step 16: morning review
+
+- On the first opening of the day: due dates, minutes to read, Claude waiting,
+  wilting plants. For each topic: today, later or done.
+
+### Step 17: new look and layout
+
+- Explored together with mock-ups before any code.
 
 ## Decisions
 
