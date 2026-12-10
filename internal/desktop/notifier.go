@@ -50,13 +50,13 @@ func (n *notifier) start(ctx context.Context) {
 	err := n.svc.RegisterNotificationCategory(notifications.NotificationCategory{
 		ID: reminderCategory,
 		Actions: []notifications.NotificationAction{
-			{ID: remind.SnoozeHalfHour, Title: "Snooze 30 min"},
-			{ID: remind.SnoozeHour, Title: "Snooze 1 hour"},
-			{ID: remind.SnoozeTomorrow, Title: "Snooze until tomorrow"},
+			{ID: remind.SnoozeHalfHour, Title: "Remind me in 30 min"},
+			{ID: remind.SnoozeHour, Title: "Remind me in 1 hour"},
+			{ID: remind.Tomorrow, Title: "Tomorrow"},
 		},
 	})
 	if err != nil {
-		n.log.Warn("register snooze buttons", "err", err)
+		n.log.Warn("register notification buttons", "err", err)
 	}
 	n.ready.Store(true)
 	ok, err := n.svc.RequestNotificationAuthorization()
@@ -112,6 +112,14 @@ func (n *notifier) respond(r notifications.NotificationResponse) {
 			n.shell.OpenTopic(ids[0])
 		} else {
 			n.shell.ShowMain()
+		}
+		return
+	}
+	if r.ActionIdentifier == remind.Tomorrow {
+		for _, id := range ids {
+			if _, err := n.garden.PlanNext(context.Background(), id, "tomorrow"); err != nil {
+				n.log.Warn("plan from notification", "topic", id, "err", err)
+			}
 		}
 		return
 	}

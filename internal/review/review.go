@@ -25,12 +25,11 @@ const (
 	Overdue  Reason = "overdue"   //
 	DueToday Reason = "due_today" //
 	DueSoon  Reason = "due_soon"  // within two days
-	Awake    Reason = "awake"     // its rest is over
-	Planned  Reason = "planned"   // for today, since another day
+	Planned  Reason = "planned"   // for today, or left from an earlier day
 	Wilting  Reason = "wilting"   // left aside for too long
 )
 
-var order = []Reason{Waiting, Finished, Minutes, Overdue, DueToday, DueSoon, Awake, Planned, Wilting}
+var order = []Reason{Waiting, Finished, Minutes, Overdue, DueToday, DueSoon, Planned, Wilting}
 
 // Item is a topic to review.
 type Item struct {
@@ -38,21 +37,9 @@ type Item struct {
 	Reasons []Reason `json:"reasons"` // at least one, most pressing first
 }
 
-// nightEnds is when a new day starts: working late is still the same day.
-const nightEnds = 4
-
-// dayStart returns when the current day started, in now's time zone.
-func dayStart(now time.Time) time.Time {
-	y, m, d := now.Date()
-	if now.Hour() < nightEnds {
-		d--
-	}
-	return time.Date(y, m, d, nightEnds, 0, 0, 0, now.Location())
-}
-
 // reasons explains why t deserves a decision at time now. None when it rests.
 func reasons(t domain.Topic, now time.Time, delays plant.Delays) []Reason {
-	if t.Status != domain.StatusActive || t.IsDormant(now) {
+	if t.Status != domain.StatusActive || t.IsDormant(now) || t.Resting(now) {
 		return nil
 	}
 	var out []Reason
@@ -68,11 +55,9 @@ func reasons(t domain.Topic, now time.Time, delays plant.Delays) []Reason {
 	add(due == remind.DueOverdue, Overdue)
 	add(due == remind.DueToday, DueToday)
 	add(due == remind.DueSoon, DueSoon)
-	awake := t.DormantUntil != nil && t.DormantUntil.After(t.LastUserActivityAt)
-	planned := t.Horizon == domain.HorizonToday && t.LastUserActivityAt.Before(dayStart(now))
-	add(awake, Awake)
-	add(planned && !awake, Planned)
-	add(!planned && !awake && plant.Of(t, now, delays).Wilting, Wilting)
+	planned := t.Horizon == domain.HorizonToday && t.NextIn(now) == "" && t.LastUserActivityAt.Before(domain.DayStart(now))
+	add(planned, Planned)
+	add(!planned && plant.Of(t, now, delays).Wilting, Wilting)
 	return out
 }
 
@@ -92,7 +77,7 @@ func (s *Service) Items(ctx context.Context) ([]Item, error) {
 	}
 	off := map[string]bool{}
 	for _, h := range hs {
-		off[h.ID] = h.Schedule != nil && !slices.Contains(h.Schedule.Days, dayStart(now).Weekday())
+		off[h.ID] = h.Schedule != nil && !slices.Contains(h.Schedule.Days, domain.DayStart(now).Weekday())
 	}
 	ts, err := s.Garden.Active(ctx)
 	if err != nil {
@@ -141,4 +126,4 @@ func (s *Service) Seen(ctx context.Context) error {
 	return s.Store.SetSetting(ctx, dayKey, s.today())
 }
 
-func (s *Service) today() string { return dayStart(s.Garden.Clock().Now()).Format(domain.DateLayout) }
+func (s *Service) today() string { return domain.Day(s.Garden.Clock().Now()) }

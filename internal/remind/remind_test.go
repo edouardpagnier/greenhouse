@@ -205,6 +205,33 @@ func TestSnoozeSilencesThenTellsAgain(t *testing.T) {
 	f.expect(time.Minute, 0, "told again once")
 }
 
+func TestPlannedTopicsAreSilentUntilTheirDay(t *testing.T) {
+	f := newFixture(t) // 9:00
+	ctx := context.Background()
+	id := f.plant("T", domain.HorizonToday, "")
+	f.claude(id, domain.InputNeedsAnswer)
+	f.expect(time.Minute, 1, "waiting")
+	f.g.PlanNext(ctx, id, "tomorrow")
+	f.expect(12*time.Hour, 0, "the user knows")
+	f.expect(11*time.Hour+58*time.Minute, 0, "8:59 the next day")
+	f.expect(time.Minute, 1, "9:00, still waiting")
+
+	f.g.PlanNext(ctx, id, "2026-12-20")
+	f.claude(id, domain.InputTyping)
+	f.expect(time.Minute, 0, "Claude works")
+	f.claude(id, domain.InputNeedsAnswer)
+	f.expect(time.Minute, 1, "a new question")
+
+	late := f.plant("Late", domain.HorizonToday, "2026-12-16")
+	f.g.PlanNext(ctx, late, "2026-12-30")
+	f.g.PlanNext(ctx, id, "2026-12-30")
+	f.clk.Set(time.Date(2026, 12, 13, 12, 0, 0, 0, time.Local))
+	f.expect(0, 0, "three days before")
+	if m := f.expect(24*time.Hour, 1, "two days before")[0]; !strings.Contains(m.Body, "due 16 Dec") {
+		t.Errorf("%+v", m)
+	}
+}
+
 func TestQuietHoursPostpone(t *testing.T) {
 	f := newFixture(t)
 	f.clk.Set(time.Date(2026, 12, 9, 21, 30, 0, 0, time.Local))
@@ -225,8 +252,8 @@ func TestNotShownIsNotMarked(t *testing.T) {
 
 func TestSnoozeUntil(t *testing.T) {
 	late := time.Date(2026, 12, 31, 23, 50, 0, 0, time.Local)
-	if u, _ := SnoozeUntil(SnoozeTomorrow, late); !u.Equal(time.Date(2027, 1, 1, 9, 0, 0, 0, time.Local)) {
-		t.Errorf("tomorrow: %v", u)
+	if u, _ := SnoozeUntil(SnoozeHalfHour, late); !u.Equal(time.Date(2027, 1, 1, 0, 20, 0, 0, time.Local)) {
+		t.Errorf("half an hour: %v", u)
 	}
 	if _, ok := SnoozeUntil("DEFAULT_ACTION", late); ok {
 		t.Error("unknown choice accepted")

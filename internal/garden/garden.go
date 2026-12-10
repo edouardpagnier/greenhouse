@@ -87,6 +87,9 @@ func (g *Garden) PlantIn(ctx context.Context, greenhouseID, title string, horizo
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
+	if err := t.PlanNext(string(horizon), now); err != nil {
+		return domain.Topic{}, err
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	hs, err := g.store.ListGreenhouses(ctx)
@@ -136,9 +139,8 @@ func (g *Garden) Herbarium(ctx context.Context) ([]domain.Topic, error) {
 
 // Patch is a partial update of a topic. Nil fields are left untouched.
 type Patch struct {
-	Title   *string
-	Notes   *string
-	Horizon *domain.Horizon
+	Title *string
+	Notes *string
 	// DueDate: "" clears it.
 	DueDate *string
 	// Folder: "" switches back to the scratch folder.
@@ -169,12 +171,6 @@ func (g *Garden) Update(ctx context.Context, id string, p Patch) (domain.Topic, 
 		if p.Notes != nil {
 			t.Notes = *p.Notes
 		}
-		if p.Horizon != nil {
-			if !p.Horizon.Valid() {
-				return fmt.Errorf("invalid horizon %q", *p.Horizon)
-			}
-			t.Horizon = *p.Horizon
-		}
 		if p.DueDate != nil {
 			if *p.DueDate == "" {
 				t.DueDate = nil
@@ -183,6 +179,9 @@ func (g *Garden) Update(ctx context.Context, id string, p Patch) (domain.Topic, 
 					return err
 				}
 				d := *p.DueDate
+				if t.DueDate == nil || *t.DueDate != d {
+					t.PlannedAt = nil // decided without knowing this date
+				}
 				t.DueDate = &d
 			}
 		}
@@ -229,9 +228,59 @@ func (g *Garden) Tend(ctx context.Context, id string) (domain.Topic, error) {
 	})
 }
 
-// Snooze puts the topic to sleep (dormant) until the given time. A zero
-// time wakes it up. Either way the user took care of it: a topic woken early
-// starts fresh instead of paying for the time it rested.
+// PlanNext sets the next time the user works on the topic, see
+// domain.Topic.PlanNext. Deciding it counts as tending the topic.
+func (g *Garden) PlanNext(ctx context.Context, id, next string) (domain.Topic, error) {
+	return g.planNext(ctx, id, func(*domain.Topic, time.Time) (string, error) { return next, nil })
+}
+
+// DoneForToday leaves the topic until the next time, see
+// domain.Topic.AfterToday.
+func (g *Garden) DoneForToday(ctx context.Context, id string) (domain.Topic, error) {
+	return g.planNext(ctx, id, func(t *domain.Topic, now time.Time) (string, error) {
+		days, err := g.workDays(ctx, t.GreenhouseID)
+		return t.AfterToday(now, days), err
+	})
+}
+
+func (g *Garden) planNext(ctx context.Context, id string, next func(*domain.Topic, time.Time) (string, error)) (domain.Topic, error) {
+	return g.mutate(ctx, id, "planned", func(t *domain.Topic, now time.Time) error {
+		if t.Status != domain.StatusActive {
+			return errors.New("only growing topics can be planned")
+		}
+		day, err := next(t, now)
+		if err != nil {
+			return err
+		}
+		t.LastUserActivityAt = now
+		return t.PlanNext(day, now)
+	})
+}
+
+// SuggestFirst proposes a day to start a topic that has a due date.
+func (g *Garden) SuggestFirst(ctx context.Context, id string) (string, error) {
+	t, err := g.store.GetTopic(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	days, err := g.workDays(ctx, t.GreenhouseID)
+	return domain.SuggestNext(t.DueDate, g.clock.Now(), days, true), err
+}
+
+// workDays are the days of a greenhouse's own schedule, or weekdays.
+func (g *Garden) workDays(ctx context.Context, greenhouseID string) ([]time.Weekday, error) {
+	hs, err := g.store.ListGreenhouses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if i := find(hs, greenhouseID); i >= 0 && hs[i].Schedule != nil && len(hs[i].Schedule.Days) > 0 {
+		return hs[i].Schedule.Days, nil
+	}
+	return domain.Weekdays, nil
+}
+
+// Snooze silences the topic's reminders until the given time; a zero time
+// ends it. Either way the user took care of the topic.
 func (g *Garden) Snooze(ctx context.Context, id string, until time.Time) (domain.Topic, error) {
 	return g.mutate(ctx, id, "snoozed", func(t *domain.Topic, now time.Time) error {
 		t.LastUserActivityAt = now

@@ -14,7 +14,12 @@ type TopicView struct {
 	GreenhouseID string `json:"greenhouseId"`
 	Title        string `json:"title"`
 	Notes        string `json:"notes"`
-	Horizon      string `json:"horizon"`
+	// Horizon is when to work on it, seen from now.
+	Horizon string `json:"horizon"`
+	// Next is the day it is planned for, or "" unless still to come.
+	Next string `json:"next"`
+	// Late when it was planned for an earlier day.
+	Late bool `json:"late"`
 	// DueDate is YYYY-MM-DD, or "" when unset.
 	DueDate string `json:"dueDate"`
 	// Folder is the chosen working directory, or "" for the scratch folder.
@@ -26,8 +31,7 @@ type TopicView struct {
 	LastUserActivityAt int64 `json:"lastUserActivityAt"`
 	LastClaudeEventAt  int64 `json:"lastClaudeEventAt"`
 	// StaleAfterMinutes is 0 when the horizon default applies.
-	StaleAfterMinutes int   `json:"staleAfterMinutes"`
-	DormantUntil      int64 `json:"dormantUntil"`
+	StaleAfterMinutes int `json:"staleAfterMinutes"`
 
 	Status      string `json:"status"`
 	HarvestedAt int64  `json:"harvestedAt"`
@@ -38,7 +42,6 @@ type TopicView struct {
 	Bud bool `json:"bud"`
 	// MinutesReady when there are minutes to read.
 	MinutesReady bool `json:"minutesReady"`
-	Dormant      bool `json:"dormant"`
 	// Size is the growth stage: sprout, young, plant, shrub or tree.
 	Size string `json:"size"`
 	// Vigor goes from 1 (just tended) down to 0.15.
@@ -49,9 +52,8 @@ type TopicView struct {
 // TopicPatch is a partial update sent by the frontend. Absent (null) fields
 // are left untouched.
 type TopicPatch struct {
-	Title   *string `json:"title,omitempty"`
-	Notes   *string `json:"notes,omitempty"`
-	Horizon *string `json:"horizon,omitempty"`
+	Title *string `json:"title,omitempty"`
+	Notes *string `json:"notes,omitempty"`
 	// DueDate: "" clears it.
 	DueDate *string `json:"dueDate,omitempty"`
 	// Folder: "" switches back to the scratch folder.
@@ -69,19 +71,19 @@ func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
 		GreenhouseID:       t.GreenhouseID,
 		Title:              t.Title,
 		Notes:              t.Notes,
-		Horizon:            string(t.Horizon),
+		Horizon:            string(t.HorizonAt(now)),
+		Next:               t.NextIn(now),
+		Late:               t.NextDate != nil && *t.NextDate < domain.Day(now),
 		ClaudeState:        string(t.ClaudeState),
 		HasSession:         t.ClaudeSessionStarted,
 		LastUserActivityAt: t.LastUserActivityAt.UnixMilli(),
 		LastClaudeEventAt:  ms(t.LastClaudeEventAt),
-		DormantUntil:       ms(t.DormantUntil),
 		Status:             string(t.Status),
 		HarvestedAt:        ms(t.HarvestedAt),
 		CreatedAt:          t.CreatedAt.UnixMilli(),
 		UpdatedAt:          t.UpdatedAt.UnixMilli(),
 		Bud:                t.HasBud(),
 		MinutesReady:       t.MinutesUnread,
-		Dormant:            t.IsDormant(now),
 		Size:               string(p.Size),
 		Vigor:              p.Vigor,
 		Wilting:            p.Wilting,

@@ -65,15 +65,14 @@ func TestUpdateTendsAndValidates(t *testing.T) {
 	tp, _ := g.Plant(ctx, "Write the RFC", domain.HorizonWeek)
 	c.Advance(3 * time.Hour)
 
-	h := domain.HorizonMonth
 	up, err := g.Update(ctx, tp.ID, Patch{
-		Title: ptr("Write the RFC v2"), Notes: ptr("draft"), Horizon: &h,
+		Title: ptr("Write the RFC v2"), Notes: ptr("draft"),
 		DueDate: ptr("2026-12-20"), StaleAfterMinutes: ptr(60),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if up.Title != "Write the RFC v2" || up.Notes != "draft" || up.Horizon != h ||
+	if up.Title != "Write the RFC v2" || up.Notes != "draft" || up.Horizon != domain.HorizonWeek ||
 		*up.DueDate != "2026-12-20" || *up.StaleAfterMinutes != 60 {
 		t.Fatalf("patch not applied: %+v", up)
 	}
@@ -89,7 +88,7 @@ func TestUpdateTendsAndValidates(t *testing.T) {
 		t.Fatalf("clear failed: %+v %v", cleared, err)
 	}
 
-	for _, bad := range []Patch{{Title: ptr("")}, {DueDate: ptr("soon")}, {Horizon: ptr(domain.Horizon("x"))}} {
+	for _, bad := range []Patch{{Title: ptr("")}, {DueDate: ptr("soon")}} {
 		if _, err := g.Update(ctx, tp.ID, bad); err == nil {
 			t.Errorf("bad patch %+v accepted", bad)
 		}
@@ -117,6 +116,46 @@ func TestChangingFolderResetsSession(t *testing.T) {
 	moved, _ := g.Update(ctx, tp.ID, Patch{Folder: ptr("/tmp/proj")})
 	if moved.ClaudeSessionStarted || moved.ClaudeSessionID != nil || *moved.Folder != "/tmp/proj" {
 		t.Fatalf("folder change did not reset session: %+v", moved)
+	}
+}
+
+func TestPlanNext(t *testing.T) {
+	g, c, _, _ := newGarden(t) // a Wednesday
+	ctx := context.Background()
+	tp, _ := g.Plant(ctx, "Write the RFC", "")
+	if tp.NextDate == nil || *tp.NextDate != "2026-12-09" {
+		t.Fatalf("%+v", tp)
+	}
+	c.Advance(time.Hour)
+	up, err := g.Update(ctx, tp.ID, Patch{DueDate: ptr("2026-12-19")})
+	if err != nil || up.PlannedAt != nil {
+		t.Fatalf("%+v %v", up, err)
+	}
+	if day, err := g.SuggestFirst(ctx, tp.ID); err != nil || day != "2026-12-14" {
+		t.Error("first look", day, err)
+	}
+	done, err := g.DoneForToday(ctx, tp.ID)
+	if err != nil || *done.NextDate != "2026-12-14" || !done.Resting(c.Now()) || !done.LastUserActivityAt.Equal(c.Now()) {
+		t.Fatalf("%+v %v", done, err)
+	}
+	hs, _ := g.Greenhouses(ctx)
+	s := domain.Schedule{Days: []time.Weekday{time.Saturday}, QuietFrom: "22:00", QuietTo: "08:00"}
+	if err := g.EditGreenhouse(ctx, hs[0].ID, "Home", hs[0].Color, &s); err != nil {
+		t.Fatal(err)
+	}
+	g.PlanNext(ctx, tp.ID, "today")
+	if done, _ = g.DoneForToday(ctx, tp.ID); *done.NextDate != "2026-12-19" {
+		t.Error("the greenhouse's own days", *done.NextDate)
+	}
+	if back, err := g.PlanNext(ctx, tp.ID, "week"); err != nil || back.NextDate != nil || back.Horizon != domain.HorizonWeek {
+		t.Errorf("%+v %v", back, err)
+	}
+	if _, err := g.PlanNext(ctx, tp.ID, "soon"); err == nil {
+		t.Error("invalid day accepted")
+	}
+	g.Harvest(ctx, tp.ID)
+	if _, err := g.DoneForToday(ctx, tp.ID); err == nil {
+		t.Error("harvested topic planned")
 	}
 }
 

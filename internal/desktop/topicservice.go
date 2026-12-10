@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"time"
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
@@ -62,10 +61,6 @@ func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (Top
 	gp := garden.Patch{
 		Title: p.Title, Notes: p.Notes, DueDate: p.DueDate, Folder: p.Folder, StaleAfterMinutes: p.StaleAfterMinutes, GreenhouseID: p.GreenhouseID,
 	}
-	if p.Horizon != nil {
-		h := domain.Horizon(*p.Horizon)
-		gp.Horizon = &h
-	}
 	if p.Folder != nil && *p.Folder != "" {
 		info, err := os.Stat(*p.Folder)
 		if err != nil || !info.IsDir() {
@@ -91,14 +86,22 @@ func (s *TopicService) Tend(ctx context.Context, id string) error {
 	return err
 }
 
-// Snooze makes the topic dormant until untilMillis (Unix ms). 0 wakes it up.
-func (s *TopicService) Snooze(ctx context.Context, id string, untilMillis int64) (TopicView, error) {
-	var until time.Time
-	if untilMillis > 0 {
-		until = time.UnixMilli(untilMillis)
-	}
-	t, err := s.garden.Snooze(ctx, id, until)
+// PlanNext sets the next time to work on the topic: today, tomorrow, week,
+// month, someday or YYYY-MM-DD.
+func (s *TopicService) PlanNext(ctx context.Context, id, next string) (TopicView, error) {
+	t, err := s.garden.PlanNext(ctx, id, next)
 	return s.view(ctx, t), err
+}
+
+// DoneForToday leaves the topic until the next time.
+func (s *TopicService) DoneForToday(ctx context.Context, id string) (TopicView, error) {
+	t, err := s.garden.DoneForToday(ctx, id)
+	return s.view(ctx, t), err
+}
+
+// SuggestFirst proposes a day to start a topic that has a due date.
+func (s *TopicService) SuggestFirst(ctx context.Context, id string) (string, error) {
+	return s.garden.SuggestFirst(ctx, id)
 }
 
 // Harvest marks the topic as done.

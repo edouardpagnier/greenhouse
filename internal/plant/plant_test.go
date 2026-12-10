@@ -70,14 +70,14 @@ func TestPlantOverTime(t *testing.T) {
 func TestDelay(t *testing.T) {
 	prev := time.Duration(0)
 	for _, h := range domain.Horizons {
-		d := DefaultDelays.For(domain.Topic{Horizon: h})
+		d := DefaultDelays.For(domain.Topic{Horizon: h}, t0)
 		if d <= prev {
 			t.Errorf("%s wilts after %v, not later than the previous horizon", h, d)
 		}
 		prev = d
 	}
 	m := 45
-	if d := DefaultDelays.For(domain.Topic{Horizon: domain.HorizonToday, StaleAfterMinutes: &m}); d != 45*time.Minute {
+	if d := DefaultDelays.For(domain.Topic{Horizon: domain.HorizonToday, StaleAfterMinutes: &m}, t0); d != 45*time.Minute {
 		t.Errorf("own delay ignored: %v", d)
 	}
 }
@@ -92,5 +92,18 @@ func TestRestingDoesNotCount(t *testing.T) {
 	}
 	if !Of(tp, until.Add(2*time.Hour), DefaultDelays).Wilting {
 		t.Error("never wilts after waking up")
+	}
+}
+
+func TestPlannedPlantsRest(t *testing.T) {
+	tp := domain.Topic{Horizon: domain.HorizonToday, CreatedAt: t0, LastUserActivityAt: t0}
+	if err := tp.PlanNext(t0.AddDate(0, 0, 5).Format(domain.DateLayout), t0); err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(t0.Year(), t0.Month(), t0.Day()+5, 0, 0, 0, 0, t0.Location())
+	for at, wilting := range map[time.Duration]bool{-time.Hour: false, 8 * time.Hour: false, 10 * time.Hour: false, 12 * time.Hour: true} {
+		if s := Of(tp, day.Add(at), DefaultDelays); s.Wilting != wilting {
+			t.Errorf("%v: %+v", at, s)
+		}
 	}
 }

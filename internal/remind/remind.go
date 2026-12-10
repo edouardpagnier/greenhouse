@@ -160,11 +160,11 @@ func shortDate(date string) string {
 	return t.Format("2 Jan")
 }
 
-// Snooze choices offered on notifications.
+// Choices offered on notifications.
 const (
 	SnoozeHalfHour = "snooze-30m"
 	SnoozeHour     = "snooze-1h"
-	SnoozeTomorrow = "snooze-tomorrow"
+	Tomorrow       = "tomorrow" // plans the topic for tomorrow
 )
 
 // SnoozeUntil returns when a snooze chosen at time now ends.
@@ -174,8 +174,6 @@ func SnoozeUntil(choice string, now time.Time) (time.Time, bool) {
 		return now.Add(30 * time.Minute), true
 	case SnoozeHour:
 		return now.Add(time.Hour), true
-	case SnoozeTomorrow: // tomorrow morning, 9:00
-		return time.Date(now.Year(), now.Month(), now.Day()+1, 9, 0, 0, 0, now.Location()), true
 	}
 	return time.Time{}, false
 }

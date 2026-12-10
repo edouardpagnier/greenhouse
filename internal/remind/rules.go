@@ -64,7 +64,7 @@ func DueOn(date *string, now time.Time) Due {
 // not it was already sent. foreground is the topic the user is looking at, or
 // "".
 func Check(t domain.Topic, now time.Time, foreground string, p prefs.Prefs) (Reminder, bool) {
-	if t.Status != domain.StatusActive || t.IsDormant(now) || t.ID == foreground {
+	if t.Status != domain.StatusActive || t.IsDormant(now) || t.Resting(now) || t.ID == foreground {
 		return Reminder{}, false
 	}
 	r := Reminder{Topic: t}
@@ -79,10 +79,13 @@ func Check(t domain.Topic, now time.Time, foreground string, p prefs.Prefs) (Rem
 		return Reminder{}, false // the topic is moving forward
 	}
 	if r.Reason != "" {
-		// A snooze that ended makes the same state worth telling again.
+		// A rest that ended makes the same state worth telling again.
 		since := eventTime(t)
 		if t.DormantUntil != nil && t.DormantUntil.After(since) {
 			since = *t.DormantUntil
+		}
+		if m, ok := t.NextMorning(now.Location()); ok && !m.After(now) && m.After(since) {
+			since = m
 		}
 		r.Key = fmt.Sprintf("%s:%d", r.Reason, since.UnixMilli())
 		return r, true
@@ -95,7 +98,7 @@ func Check(t domain.Topic, now time.Time, foreground string, p prefs.Prefs) (Rem
 		return Reminder{}, false
 	}
 	r.Due = DueOn(t.DueDate, now)
-	if t.Horizon != domain.HorizonToday && (r.Due == DueNone || r.Due == DueLater) {
+	if t.HorizonAt(now) != domain.HorizonToday && (r.Due == DueNone || r.Due == DueLater) {
 		return Reminder{}, false
 	}
 	r.Reason = Wilting
@@ -103,7 +106,7 @@ func Check(t domain.Topic, now time.Time, foreground string, p prefs.Prefs) (Rem
 	if due == DueLater {
 		due = DueNone
 	}
-	r.Key = fmt.Sprintf("%s:%d:%s", Wilting, plant.AsideSince(t).UnixMilli(), due)
+	r.Key = fmt.Sprintf("%s:%d:%s", Wilting, plant.AsideSince(t, now).UnixMilli(), due)
 	return r, true
 }
 

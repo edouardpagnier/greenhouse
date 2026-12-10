@@ -67,10 +67,10 @@ type State struct {
 // Of computes a topic's plant at time now.
 func Of(t domain.Topic, now time.Time, delays Delays) State {
 	s := State{Size: SizeAt(now.Sub(t.CreatedAt)), Vigor: 1}
-	if t.IsDormant(now) {
+	if t.IsDormant(now) || t.Resting(now) {
 		return s // resting on purpose
 	}
-	aside, delay := now.Sub(AsideSince(t)), delays.For(t)
+	aside, delay := now.Sub(AsideSince(t, now)), delays.For(t, now)
 	s.Vigor = VigorAt(aside, delay)
 	s.Wilting = aside >= delay
 	return s
@@ -78,23 +78,31 @@ func Of(t domain.Topic, now time.Time, delays Delays) State {
 
 // AsideSince is when the topic was last taken care of. The time it spent
 // resting does not count.
-func AsideSince(t domain.Topic) time.Time {
-	if t.DormantUntil != nil && t.DormantUntil.After(t.LastUserActivityAt) {
-		return *t.DormantUntil
+func AsideSince(t domain.Topic, now time.Time) time.Time {
+	since := t.LastUserActivityAt
+	if t.DormantUntil != nil && t.DormantUntil.After(since) {
+		since = *t.DormantUntil
 	}
-	return t.LastUserActivityAt
+	if m, ok := t.NextMorning(now.Location()); ok && t.NextIn(now) == "" && m.After(since) {
+		since = m
+	}
+	return since
 }
 
 // For is how long the topic can be left aside before it wilts: its own
 // setting, or the delay of its horizon.
-func (d Delays) For(t domain.Topic) time.Duration {
+func (d Delays) For(t domain.Topic, now time.Time) time.Duration {
 	if t.StaleAfterMinutes != nil && *t.StaleAfterMinutes > 0 {
 		return time.Duration(*t.StaleAfterMinutes) * time.Minute
 	}
-	if delay := d[t.Horizon]; delay > 0 {
+	h := t.Horizon
+	if t.NextIn(now) != "" {
+		h = domain.HorizonWeek // back before its day: no need to hurry
+	}
+	if delay := d[h]; delay > 0 {
 		return delay
 	}
-	return DefaultDelays[t.Horizon]
+	return DefaultDelays[h]
 }
 
 // SizeAt returns the growth stage for an age.
