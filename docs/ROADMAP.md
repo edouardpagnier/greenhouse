@@ -26,7 +26,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 16 | Morning review | **Done**, before step 15 |
 | 17 | New look and layout | **Done** |
 | 18 | Claude looks after the topic | **Done** |
-| 19 | The session as a conversation | **Part 1 done**. Part 2: permission buttons |
+| 19 | The session as a conversation | **Part 1 done**, with push to talk. Part 2: permission buttons |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -541,6 +541,19 @@ Part 1 (done):
     change, the view says so or refuses to send, and the terminal remains.
 - Tried with Claude Code 2.1.341: several lines, a long message, a message while Claude
   works, two questions in a row, a permission refused.
+
+Push to talk (done):
+
+- Hold ⌥ Space, or the microphone button, while Greenhouse is in front: the words land in
+  the box, never sent by themselves. A tap (under 0.4 s) records nothing.
+- `meeting.Dictation` keeps the microphone in memory, 3 minutes at most, alongside a meeting
+  being recorded if any. `transcribe.Service.Dictate` writes it to a private folder of
+  `run/`, transcribes it in the language and with the engine of the meetings, and deletes
+  it; `Clean` removes what a crash left. Outside the queue of meetings.
+- Whisper's model is not downloaded for it: the settings do that.
+- Timed on a short sentence: 0.5 s with macOS in French, 1.6 to 2.4 s with Whisper.
+- **Trade-offs**: the microphone is open while the key is held, from the conversation of the
+  topic shown. Neither audio nor text is logged.
 
 Part 2: *Allow once* and *Refuse* in the conversation.
 

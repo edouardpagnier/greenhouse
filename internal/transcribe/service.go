@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -365,6 +366,8 @@ func (s *Service) work(parent context.Context, meetingID, step string, do func(c
 // of transcribed meetings unless the user keeps it. Before Run.
 func (s *Service) Clean(ctx context.Context) error {
 	left, err := filepath.Glob(filepath.Join(s.Paths.MeetingsRoot(), "*", "*", workPrefix+"*"))
+	dictations, e := filepath.Glob(filepath.Join(s.Paths.RunDir(), dictationPrefix+"*"))
+	left, err = append(left, dictations...), errors.Join(err, e)
 	for _, dir := range left {
 		err = errors.Join(err, os.RemoveAll(dir))
 	}
@@ -488,4 +491,45 @@ func withoutEcho(mic, others, work string) (string, error) {
 	}
 	out := filepath.Join(work, "me.wav")
 	return out, meeting.WriteWAV(out, removeEcho(a, b))
+}
+
+// dictationPrefix names the folders of dictations, in the run directory.
+const dictationPrefix = "dictation-"
+
+// Dictate turns a few words to Claude into text, in the language and with the
+// engine of the settings. Nothing is kept: the audio is deleted at once.
+func (s *Service) Dictate(ctx context.Context, samples []int16) (string, error) {
+	if len(samples) < meeting.SampleRate/3 {
+		return "", nil
+	}
+	c := s.Choice(ctx)
+	engineID := c.Engines[c.Language]
+	engine := s.Engines[engineID]
+	if engine == nil {
+		return "", errors.New("no engine can transcribe speech here")
+	}
+	if engineID == Whisper && s.Models.Missing() > 0 {
+		return "", errors.New("download Whisper's model in the settings first")
+	}
+	if err := os.MkdirAll(s.Paths.RunDir(), 0o700); err != nil {
+		return "", err
+	}
+	work, err := os.MkdirTemp(s.Paths.RunDir(), dictationPrefix) // 0700
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(work)
+	wav := filepath.Join(work, "dictation.wav")
+	if err := meeting.WriteWAV(wav, samples); err != nil {
+		return "", err
+	}
+	words, _, err := engine.Transcribe(ctx, wav, work, c.Language, func(float64) {})
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, w := range words {
+		b.WriteString(w.Text)
+	}
+	return strings.Join(strings.Fields(b.String()), " "), nil
 }

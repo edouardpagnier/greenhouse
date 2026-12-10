@@ -71,6 +71,11 @@ still there, underneath: *Terminal* shows it, and it comes by itself when Claude
 question or a permission. Click *Answer Claude*, or the terminal, to answer. Commands
 that start with `/` or `!` also show the terminal.
 
+To talk instead, hold ⌥ Space (or the microphone button) while Greenhouse is in front,
+and release: what you said lands in the box, to read before sending. It is transcribed on
+this Mac, in the language and with the engine chosen for meetings; the audio is deleted
+at once.
+
 The conversation is read from the file where Claude Code keeps the session. Its format
 may change with a new version: the terminal always works.
 

@@ -1,6 +1,7 @@
 // Single import point for the generated Wails bindings.
 export {
   AppService,
+  DictationService,
   GreenhouseService,
   MeetingService,
   MinutesService,

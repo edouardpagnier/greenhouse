@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
-const { service, startNew, focus, say, talk } = vi.hoisted(() => ({
+const { service, startNew, focus, say, talk, dictation } = vi.hoisted(() => ({
   startNew: vi.fn(),
   focus: vi.fn(),
+  dictation: { Start: vi.fn(async () => {}), Stop: vi.fn(async () => 'from my voice'), Cancel: vi.fn(async () => {}) },
   say: vi.fn(async (_: string) => true),
   talk: { revision: 1, items: [] as unknown[], live: '', cut: false, unreadable: false },
   service: { Update: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
@@ -14,7 +15,7 @@ const { service, startNew, focus, say, talk } = vi.hoisted(() => ({
   },
 }))
 vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() } }))
-vi.mock('../api', () => ({ TerminalService: { Conversation: async () => talk }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
+vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
@@ -117,6 +118,24 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   await settle()
   expect(say).toHaveBeenLastCalledWith('Go on')
   expect([field.value, list.querySelector('.pending')?.textContent]).toEqual(['', 'Go on'])
+
+  // Push to talk: held, the words land in the box; tapped, nothing is heard.
+  const key = (type: string, init: KeyboardEventInit = {}) => window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', altKey: true, ...init }))
+  key('keydown')
+  flushSync()
+  expect(list.textContent).toContain('Listening')
+  await new Promise((r) => setTimeout(r, 450))
+  key('keyup')
+  await settle()
+  await settle()
+  expect([dictation.Stop.mock.calls.length, field.value]).toEqual([1, 'from my voice'])
+  key('keydown')
+  key('keyup', { altKey: false })
+  await settle()
+  expect([dictation.Stop.mock.calls.length, dictation.Cancel.mock.calls.length, field.value]).toEqual([1, 1, 'from my voice'])
+  field.value = ''
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  flushSync()
 
   // A question is answered in the terminal, which comes by itself.
   panel.show(topic({ claudeState: 'waiting_input' }))

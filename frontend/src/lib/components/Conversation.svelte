@@ -7,6 +7,7 @@
   import { summary } from '../steps'
   import type { TopicTerminal } from '../terminals.svelte'
   import Markdown from './Markdown.svelte'
+  import { isTalkKey, Talk } from '../talk.svelte'
 
   let {
     topicId, term, claudeState, helpers, drafts, onterminal, children,
@@ -30,6 +31,28 @@
   let list: HTMLDivElement
   let field = $state<HTMLTextAreaElement>()
   let atEnd = true
+
+  const talk = new Talk((text) => {
+    const draft = (drafts[topicId] ?? '').trimEnd()
+    drafts[topicId] = draft ? `${draft} ${text}` : text
+    void tick().then(() => {
+      field?.focus()
+      field?.setSelectionRange(field.value.length, field.value.length)
+    })
+  })
+  $effect(() => {
+    void topicId
+    return () => talk.cancel()
+  })
+
+  function onWindowKeydown(e: KeyboardEvent) {
+    if (!isTalkKey(e) || !term.running) return
+    e.preventDefault() // no space typed
+    if (!e.repeat) talk.start()
+  }
+  function onWindowKeyup(e: KeyboardEvent) {
+    if (e.code === 'Space' || e.key === 'Alt') void talk.stop()
+  }
 
   const waiting = $derived(claudeState === 'waiting_input')
   const working = $derived(claudeState === 'running')
@@ -113,6 +136,8 @@
   }
 </script>
 
+<svelte:window onkeydown={onWindowKeydown} onkeyup={onWindowKeyup} onblur={() => talk.cancel()} />
+
 <div class="talk">
   <div class="list" bind:this={list} onscroll={() => (atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60)}>
     {#if view?.cut}<p class="note">The beginning is not shown.</p>{/if}
@@ -147,9 +172,16 @@
         <button onclick={() => { if (!term.interrupt()) onterminal() }}>Stop</button>
       </div>
     {/if}
+    {#if talk.state === 'listening'}<div class="status listening" aria-live="polite"><span class="mic-dot"></span><span>Listening… release to stop</span></div>
+    {:else if talk.state === 'transcribing'}<div class="status" aria-live="polite"><span>Transcribing…</span></div>
+    {:else if talk.problem}<div class="status"><span>{talk.problem}</span><button onclick={() => (talk.problem = '')}>OK</button></div>{/if}
     {#if problem}<div class="status"><span>{problem}</span><button onclick={onterminal}>Show the terminal</button></div>{/if}
     <div class="write">
-      <textarea rows="1" bind:this={field} bind:value={drafts[topicId]} use:grow={drafts[topicId]} {onkeydown} aria-label="Write to Claude" placeholder="Write to Claude"></textarea>
+      <textarea rows="1" bind:this={field} bind:value={drafts[topicId]} use:grow={drafts[topicId]} {onkeydown} aria-label="Write to Claude" placeholder="Write to Claude, or hold ⌥ Space to talk"></textarea>
+      <button class="mic" class:on={talk.state === 'listening'} aria-label="Hold to talk" title="Hold to talk (⌥ Space)" disabled={talk.state === 'transcribing'}
+        onpointerdown={(e) => { e.preventDefault(); talk.start() }} onpointerup={() => void talk.stop()} onpointerleave={() => void talk.stop()}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" /></svg>
+      </button>
       <button class="primary" onclick={send} disabled={sending || waiting || !drafts[topicId]?.trim()}>{sending ? 'Sending…' : 'Send'}</button>
     </div>
   {:else}
@@ -183,5 +215,12 @@
   .write:focus-within { border-color: var(--leaf); }
   textarea { flex: 1; min-width: 0; max-height: 200px; overflow-y: auto; resize: none; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; line-height: 1.45; padding: 6px 0; outline: none; box-shadow: none; }
   .write button { padding: 7px 16px; border-radius: 8px; font-weight: 500; }
+  .mic { display: grid; place-items: center; width: 36px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-soft); }
+  .mic:hover { background: var(--hover); color: var(--text); }
+  .mic.on { background: var(--bud-soft); color: var(--bud); }
+  .listening { color: var(--text); }
+  .status .mic-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--bud); animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .mic-dot { animation: none; } }
   .closed { padding: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 </style>

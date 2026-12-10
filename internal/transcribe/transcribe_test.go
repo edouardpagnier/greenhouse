@@ -391,13 +391,42 @@ func TestWhisperWaitsForTheUsersAgreement(t *testing.T) {
 	eventually(t, "transcript", func() bool { return s.get(t, m.ID).HasTranscript })
 }
 
+func TestDictate(t *testing.T) {
+	s, _, fakes := newService(t)
+	ctx := context.Background()
+	fakes[Whisper].words["dictation.wav"] = []Word{word(0, " Fix"), word(1, " the  DNS,"), word(2, " please.")}
+	fakes[System].words = map[string][]Word{"dictation.wav": {word(0, " Répare le DNS.")}}
+	if text, err := s.Dictate(ctx, make([]int16, 100)); text != "" || err != nil || len(fakes[Whisper].asked) > 0 {
+		t.Fatal("transcribed a click", text, err)
+	}
+	s.Models.List = []Model{{Name: "m.bin", Size: 1}}
+	if _, err := s.Dictate(ctx, make([]int16, meeting.SampleRate)); err == nil {
+		t.Fatal("Whisper ran without its model")
+	}
+	s.Models.List = nil // downloaded
+	if text, err := s.Dictate(ctx, make([]int16, meeting.SampleRate)); text != "Fix the DNS, please." || err != nil {
+		t.Fatalf("%q %v", text, err)
+	}
+	s.Store.SetSetting(ctx, choiceKey, Choice{Language: French})
+	if text, _ := s.Dictate(ctx, make([]int16, meeting.SampleRate)); text != "Répare le DNS." || fakes[System].asked[0] != "dictation.wav fr" {
+		t.Fatalf("%q %v", text, fakes[System].asked)
+	}
+	if left, _ := os.ReadDir(s.Paths.RunDir()); len(left) != 0 {
+		t.Fatalf("audio left: %v", left)
+	}
+}
+
 func TestClean(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	dir, _ := s.Paths.MeetingDir(m.TopicID, m.ID)
 	os.MkdirAll(filepath.Join(dir, workPrefix+"1"), 0o700)
+	os.MkdirAll(filepath.Join(s.Paths.RunDir(), dictationPrefix+"1"), 0o700)
 	if err := s.Clean(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(s.Paths.RunDir()); len(left) != 0 {
+		t.Errorf("dictation left: %v", left)
 	}
 	if left, _ := os.ReadDir(dir); len(left) != 2 {
 		t.Errorf("%v", left)
