@@ -145,9 +145,9 @@ func Run(assets fs.FS) error {
 		Hooks:     injector,
 		SystemPrompt: func(ctx context.Context) string {
 			if g.Prefs(ctx).Manager {
-				return claude.Manager
+				return claude.Manager + "\n\n" + claude.Display
 			}
-			return ""
+			return claude.Display
 		},
 		HelpersChanged: pub.TopicsChanged,
 		Transcript:     func(id string) claude.Transcript { return claude.FindTranscript(claudeDir, id) },

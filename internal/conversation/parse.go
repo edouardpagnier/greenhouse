@@ -216,8 +216,7 @@ func (p *parser) step(b block) {
 			File     string `json:"file_path"`
 			Notebook string `json:"notebook_path"`
 		}
-		// Claude looks at images, such as previews, to check its work.
-		if json.Unmarshal(b.Input, &in) == nil && !(b.Name == "Read" && kindOf(in.File) == "image") {
+		if json.Unmarshal(b.Input, &in) == nil {
 			p.file(i, in.File+in.Notebook)
 		}
 	}

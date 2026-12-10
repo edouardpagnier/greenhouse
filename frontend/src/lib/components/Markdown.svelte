@@ -25,6 +25,7 @@
     {:else if t.type === 'escape'}{t.text}
     {:else if t.type === 'text' && t.tokens}{@render inline(t.tokens)}
     {:else if t.type === 'text'}{plain(t.text)}
+    {:else if t.type === 'image'}{#if isWeb(t.href)}<span class="alt">[{t.text || 'image'}]</span>{/if}<!-- a local one shows below the message -->
     {:else if t.type === 'checkbox'}{t.checked ? '☑ ' : '☐ '}
     {:else}{t.raw}{/if}
   {/each}
@@ -73,4 +74,5 @@
   th, td { text-align: left; vertical-align: top; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: normal; }
   th { font-size: 13px; font-weight: 500; color: var(--text-soft); }
   a { color: var(--leaf); }
+  .alt { color: var(--text-faint); }
 </style>

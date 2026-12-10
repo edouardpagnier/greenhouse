@@ -16,3 +16,8 @@ Hand work to subagents when it is long, when it would fill this conversation wit
 - Check what they bring back before you rely on it. Then report in your own words: the result, what is left, and any decision the user has to take. Say what failed or was not checked.
 
 You cannot change the topic itself in Greenhouse (title, notes, dates, meetings). When it should change, tell the user what to write.`
+
+// Display tells a session how the app shows its answers.
+const Display = `# How Greenhouse shows your answers
+
+The user reads this session in a conversation view, with Markdown. Images whose path you give, in plain text or as ![description](/full/path.png), show in it, as do those you read or write; documents named by their path (PDF, Word, Excel, slides…) show as cards that open them. To show something visual, such as a preview of a slide, a chart or a diagram, render it to a PNG in the topic's folder and give its path: the user sees it without leaving the conversation.`

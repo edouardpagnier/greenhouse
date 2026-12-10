@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -90,6 +91,15 @@ func (s *TerminalService) Conversation(ctx context.Context, topicID string, revi
 // shows it in the Finder. Nothing else can be opened.
 func (s *TerminalService) OpenFile(topicID, path string, reveal bool) error {
 	return s.talk.OpenFile(topicID, path, reveal)
+}
+
+// Image returns an image shown in the topic's conversation, as a data URL.
+func (s *TerminalService) Image(topicID, path string) (string, error) {
+	b, mime, err := s.talk.Image(topicID, path)
+	if err != nil {
+		return "", err
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), nil
 }
 
 // Attach returns the terminal's state without starting anything.

@@ -74,6 +74,8 @@ that start with `/` or `!` also show the terminal.
 Documents that Claude reads, writes or names (PDF, Word, Excel, slides, images, text,
 web pages, audio and video) show as small cards: a click opens one with its app, the
 folder shows it in the Finder. Programs and scripts are never offered.
+Images that Claude makes, looks at or names show in the conversation, large on a click:
+ask it for a preview, a chart or a diagram and you see it there.
 
 To talk instead, hold ⌥ Space (or the microphone button) while Greenhouse is in front,
 and release: what you said lands in the box, to read before sending. It is transcribed on

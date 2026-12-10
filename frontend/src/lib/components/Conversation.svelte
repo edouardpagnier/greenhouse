@@ -2,12 +2,13 @@
      dark, like the pane around it. -->
 <script lang="ts">
   import { tick, untrack, type Snippet } from 'svelte'
-  import { TerminalService, type ConversationView, type TopicView } from '../api'
+  import { TerminalService, type ConversationFile, type ConversationView, type TopicView } from '../api'
   import { grow } from '../grow'
   import { summary } from '../steps'
   import type { TopicTerminal } from '../terminals.svelte'
   import Markdown from './Markdown.svelte'
   import FileChips from './FileChips.svelte'
+  import Images from './Images.svelte'
   import { isTalkKey, Talk } from '../talk.svelte'
 
   let {
@@ -55,13 +56,16 @@
     if (e.code === 'Space' || e.key === 'Alt') void talk.stop()
   }
 
-  // A document is shown once in a turn, where it first comes.
+  // A document is shown once in a turn, where it last comes: next to the answer.
   const shown = $derived.by(() => {
-    const seen = new Set<string>()
-    return (view?.items ?? []).map((item) => {
-      if (item.kind === 'you') seen.clear()
-      return (item.files ?? []).filter((f) => !seen.has(f.path) && seen.add(f.path))
-    })
+    const items = view?.items ?? []
+    const later = new Set<string>()
+    const out: ConversationFile[][] = []
+    for (let n = items.length - 1; n >= 0; n--) {
+      out[n] = (items[n].files ?? []).filter((f) => !later.has(f.path) && later.add(f.path))
+      if (items[n].kind === 'you') later.clear()
+    }
+    return out
   })
 
   const waiting = $derived(claudeState === 'waiting_input')
@@ -165,7 +169,10 @@
           </ul>
         </details>
       {:else}<p class="note">{item.text}</p>{/if}
-      {#if shown[n]?.length}<div class:mine={item.kind === 'you'}><FileChips {topicId} files={shown[n]} onproblem={(t) => (problem = t)} /></div>{/if}
+      {@const images = shown[n]?.filter((f) => f.kind === 'image') ?? []}
+      {@const documents = shown[n]?.filter((f) => f.kind !== 'image') ?? []}
+      {#if documents.length}<div class:mine={item.kind === 'you'}><FileChips {topicId} files={documents} onproblem={(t) => (problem = t)} /></div>{/if}
+      {#if images.length}<div class:mine={item.kind === 'you'}><Images {topicId} {images} onproblem={(t) => (problem = t)} onshown={toEnd} /></div>{/if}
     {/each}
     {#if sent}<p class="you pending">{sent.text}</p>{/if}
     {#if view?.live}<Markdown text={view.live} />{/if}

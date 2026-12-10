@@ -548,8 +548,15 @@ Documents (done):
   links or plain text, relative to the session's folder or `~`), show as cards with an
   icon by kind, once per turn. Only those that exist, as regular files.
 - A full path may hold spaces (`Application Support`): the words before a name are tried.
-- Left out: files of temporary folders (previews, screenshots, drafts), and images Claude
-  only reads, which are mostly its own previews.
+- Left out: documents of temporary folders, which are drafts.
+- Images (PNG, JPEG, GIF, WebP, SVG, HEIC, TIFF) show as thumbnails, large on a click, even
+  from a temporary folder: they are Claude's previews. The app reads them for the page
+  (`TerminalService.Image`, 20 MB at most), only those that the conversation of the topic
+  shows; the page loads nothing else, and no image from the web.
+- A document shows once in a turn, where it last comes, next to the answer.
+- `claude.Display`, added to the system prompt of every session, tells Claude that images
+  and documents named by path show, and to render previews to PNG in the topic's folder.
+  A conversation keeps the prompt it started with: new sessions only.
 - A click opens with the default app (`open`), the folder reveals in the Finder (`open -R`).
 - **Trade-off**: opening a file runs its app, as a double click does. Only documents are
   offered, by extension, checked again on the target of a link and at the click; the

@@ -16,6 +16,8 @@ type File struct {
 	Name string `json:"name"`
 	// Kind is pdf, doc, sheet, slides, image, text, web or media.
 	Kind string `json:"kind"`
+	// Modified changes when the file does, in nanoseconds.
+	Modified int64 `json:"modified"`
 }
 
 // kinds lists what may be opened from the conversation: documents only. A
@@ -106,9 +108,12 @@ func spacedStarts(text string, end int) []int {
 // tempDirs are temporary folders.
 var tempDirs = []string{"/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/", filepath.Clean(os.TempDir()) + "/"}
 
-// temporary tells a file of a temporary folder: a preview, a screenshot, a
-// draft, which the user did not ask for.
+// temporary tells a file of a temporary folder: a draft that the user did not
+// ask for. Images there are shown: they are previews of Claude's work.
 func temporary(path string) bool {
+	if kindOf(path) == "image" {
+		return false
+	}
 	for _, dir := range tempDirs {
 		if strings.HasPrefix(path, dir) {
 			return true
@@ -145,7 +150,36 @@ func document(path string) (File, bool) {
 	if err != nil || !info.Mode().IsRegular() {
 		return File{}, false
 	}
-	return File{Path: path, Name: filepath.Base(path), Kind: kindOf(path)}, true
+	return File{Path: path, Name: filepath.Base(path), Kind: kindOf(path), Modified: info.ModTime().UnixNano()}, true
+}
+
+// maxImage bounds an image shown in the conversation.
+const maxImage = 20 << 20
+
+var imageTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	".svg": "image/svg+xml", ".heic": "image/heic", ".tif": "image/tiff", ".tiff": "image/tiff",
+}
+
+// Image returns an image that the conversation of the topic shows, and its type.
+func (s *Service) Image(topicID, path string) ([]byte, string, error) {
+	s.mu.Lock()
+	ok := s.topic(topicID).offered[path]
+	s.mu.Unlock()
+	mime := imageTypes[strings.ToLower(filepath.Ext(path))]
+	if !ok || mime == "" {
+		return nil, "", ErrNotOffered
+	}
+	f, ok := document(path)
+	if !ok {
+		return nil, "", errors.New("the image is no longer there")
+	}
+	real, _ := filepath.EvalSymlinks(f.Path)
+	if info, err := os.Stat(real); err != nil || info.Size() > maxImage {
+		return nil, "", errors.New("the image is too large to show")
+	}
+	b, err := os.ReadFile(real)
+	return b, mime, err
 }
 
 // ErrNotOffered means that the conversation never showed this file.

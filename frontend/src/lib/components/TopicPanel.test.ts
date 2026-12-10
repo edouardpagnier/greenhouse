@@ -16,7 +16,7 @@ const { service, startNew, focus, say, talk, dictation, openFile } = vi.hoisted(
   },
 }))
 vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() } }))
-vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
+vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile, Image: async () => 'data:image/png;base64,AA==' }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
@@ -89,7 +89,7 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   talk.items = [
     { kind: 'you', text: 'Why <b>?', steps: null },
     { kind: 'steps', text: '', steps: [{ tool: 'Bash', detail: 'ls', done: true, failed: false }] },
-    { kind: 'claude', files: [{ path: '/w/report.pdf', name: 'report.pdf', kind: 'pdf' }], text: '**Because**\n\n<img src=x onerror=alert(1)>\n\n![p](https://example.com/p.png) [bad](javascript:alert(1)) [good](https://example.com)\n\n| a |\n|---|\n| `x<y` |', steps: null },
+    { kind: 'claude', files: [{ path: '/w/report.pdf', name: 'report.pdf', kind: 'pdf', modified: 1 }, { path: '/w/p.png', name: 'p.png', kind: 'image', modified: 1 }], text: '**Because**\n\n<img src=x onerror=alert(1)>\n\n![p](https://example.com/p.png) [bad](javascript:alert(1)) [good](https://example.com)\n\n| a |\n|---|\n| `x<y` |', steps: null },
   ]
   talk.live = 'Still *writing*'
   const term = terminals.get('a')
@@ -103,7 +103,7 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   expect(list.querySelector('strong')?.textContent).toBe('Because')
   expect(list.querySelector('td code')?.textContent).toBe('x<y')
   expect(list.querySelector('em')?.textContent).toBe('writing')
-  expect(list.querySelector('img')).toBeNull()
+  expect([...list.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['data:image/png;base64,AA==']) // only the topic's own, through the app
   expect([...list.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://example.com'])
   expect(list.textContent).toContain('Claude is working, with 2 helpers')
   list.querySelector<HTMLButtonElement>('.file .open')!.click()

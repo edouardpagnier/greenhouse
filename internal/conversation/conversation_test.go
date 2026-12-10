@@ -234,7 +234,31 @@ func TestDocumentsAsClaudeWritesThem(t *testing.T) {
 			got = append(got, d.Name)
 		}
 	}
-	if !reflect.DeepEqual(got, []string{"chart.png", "team deck.pptx"}) {
+	if !reflect.DeepEqual(got, []string{"team deck.pptx.png", "chart.png", "team deck.pptx"}) {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestImages(t *testing.T) {
+	f := newFixture(t)
+	work := t.TempDir()
+	png := filepath.Join(work, "preview.png")
+	os.WriteFile(png, []byte("\x89PNG"), 0o600)
+	os.WriteFile(filepath.Join(work, "notes.md"), []byte("x"), 0o600)
+	f.write(`{"type":"assistant","uuid":"a1","cwd":"` + work + `","message":{"content":[{"type":"text","text":"See ![the slide](preview.png) and notes.md"}]}}` + "\n")
+	v := f.view(0)
+	if len(v.Items) != 1 || len(v.Items[0].Files) != 2 || v.Items[0].Files[0].Modified == 0 {
+		t.Fatalf("%+v", v.Items)
+	}
+	if b, mime, err := f.Image(f.topic, png); string(b) != "\x89PNG" || mime != "image/png" || err != nil {
+		t.Fatal(mime, err)
+	}
+	for _, p := range []string{filepath.Join(work, "notes.md"), filepath.Join(work, "other.png")} {
+		if _, _, err := f.Image(f.topic, p); err == nil {
+			t.Errorf("gave %s", p)
+		}
+	}
+	if _, _, err := f.Image(domain.NewID(), png); err == nil {
+		t.Error("gave it to another topic")
 	}
 }
