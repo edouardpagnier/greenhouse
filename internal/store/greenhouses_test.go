@@ -59,6 +59,52 @@ func TestMigrationToGreenhouses(t *testing.T) {
 	}
 }
 
+// Snoozed topics come back on the day they were to wake up.
+func TestMigrationOfSnoozedTopics(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "v6.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms[:6] {
+		if _, err := db.Exec(m.sql); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations VALUES (?, ?, 1)`, m.version, m.name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wake := time.Now().AddDate(0, 0, 3)
+	if _, err := db.Exec(`INSERT INTO topics (id, title, notes, horizon, last_user_activity_at, status, created_at, updated_at, dormant_until) VALUES
+		('a', 'Snoozed', 'kept', 'month', 5, 'active', 1, 2, ?), ('b', 'Awake', '', 'week', 5, 'active', 2, 2, 1000), ('c', 'Never', '', 'someday', 5, 'active', 3, 2, NULL)`, wake.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, _ := s.GetTopic(ctx, "a")
+	if a.NextDate == nil || *a.NextDate != wake.Format(domain.DateLayout) || a.Notes != "kept" || a.PlannedAt == nil || !a.Resting(time.Now()) {
+		t.Errorf("%+v", a)
+	}
+	for id, h := range map[string]domain.Horizon{"b": domain.HorizonWeek, "c": domain.HorizonSomeday} {
+		if tp, err := s.GetTopic(ctx, id); err != nil || tp.NextDate != nil || tp.Horizon != h {
+			t.Errorf("%s: %+v %v", id, tp, err)
+		}
+	}
+}
+
 func TestGreenhouses(t *testing.T) {
 	s, _ := openTemp(t)
 	ctx := context.Background()

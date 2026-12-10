@@ -81,6 +81,8 @@ func TestTopicRoundTripAllFields(t *testing.T) {
 	in.LastClaudeEventAt = ptr(now.Add(time.Minute))
 	in.StaleAfterMinutes = ptr(90)
 	in.DormantUntil = ptr(now.Add(time.Hour))
+	in.NextDate = ptr("2026-12-14")
+	in.PlannedAt = ptr(now.Add(3 * time.Minute))
 	in.LastNotifiedKey = ptr("waiting_input")
 	in.LastNotifiedAt = ptr(now.Add(2 * time.Minute))
 
@@ -96,7 +98,7 @@ func TestTopicRoundTripAllFields(t *testing.T) {
 		*got.ClaudeSessionID != *in.ClaudeSessionID || !got.ClaudeSessionStarted ||
 		got.ClaudeState != in.ClaudeState || !got.LastUserActivityAt.Equal(in.LastUserActivityAt) ||
 		!got.LastClaudeEventAt.Equal(*in.LastClaudeEventAt) || *got.StaleAfterMinutes != 90 ||
-		!got.DormantUntil.Equal(*in.DormantUntil) || *got.LastNotifiedKey != "waiting_input" ||
+		!got.DormantUntil.Equal(*in.DormantUntil) || *got.NextDate != "2026-12-14" || !got.PlannedAt.Equal(*in.PlannedAt) || *got.LastNotifiedKey != "waiting_input" ||
 		!got.LastNotifiedAt.Equal(*in.LastNotifiedAt) || !got.CreatedAt.Equal(in.CreatedAt) {
 		t.Fatalf("round trip mismatch:\n in=%+v\ngot=%+v", in, got)
 	}

@@ -82,7 +82,13 @@ type Topic struct {
 	LastUserActivityAt time.Time
 	LastClaudeEventAt  *time.Time
 	StaleAfterMinutes  *int // nil = default for the horizon
-	DormantUntil       *time.Time
+	// DormantUntil silences reminders for a short while.
+	DormantUntil *time.Time
+	// NextDate is the day the topic is planned for, YYYY-MM-DD. Nil = its
+	// horizon. See HorizonAt.
+	NextDate *string
+	// PlannedAt is when the user last decided it.
+	PlannedAt *time.Time
 
 	Status      Status
 	HarvestedAt *time.Time
@@ -119,7 +125,7 @@ func ValidateDueDate(s string) error {
 	return nil
 }
 
-// IsDormant reports whether the topic is hibernating at time now.
+// IsDormant reports whether the user silenced the topic at time now.
 func (t Topic) IsDormant(now time.Time) bool {
 	return t.DormantUntil != nil && now.Before(*t.DormantUntil)
 }

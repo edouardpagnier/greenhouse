@@ -13,7 +13,7 @@ import (
 const topicColumns = `id, title, notes, horizon, due_date, folder,
 	claude_session_id, claude_session_started, claude_state,
 	last_user_activity_at, last_claude_event_at, stale_after_minutes, dormant_until,
-	status, harvested_at, last_notified_key, last_notified_at, created_at, updated_at, greenhouse_id`
+	status, harvested_at, last_notified_key, last_notified_at, created_at, updated_at, greenhouse_id, next_date, planned_at`
 
 // topicSelect is what scanTopic reads.
 const topicSelect = `SELECT ` + topicColumns + `,
@@ -25,17 +25,17 @@ type rowScanner interface {
 
 func scanTopic(r rowScanner) (domain.Topic, error) {
 	var (
-		t                                                             domain.Topic
-		horizon, state, status                                        string
-		dueDate, folder, sessionID, notifiedKey, greenhouse           sql.NullString
-		lastActivity, createdAt, updatedAt                            int64
-		lastClaude, staleAfter, dormantUntil, harvestedAt, notifiedAt sql.NullInt64
-		started                                                       bool
+		t                                                                        domain.Topic
+		horizon, state, status                                                   string
+		dueDate, folder, sessionID, notifiedKey, greenhouse, next                sql.NullString
+		lastActivity, createdAt, updatedAt                                       int64
+		lastClaude, staleAfter, dormantUntil, harvestedAt, notifiedAt, plannedAt sql.NullInt64
+		started                                                                  bool
 	)
 	err := r.Scan(&t.ID, &t.Title, &t.Notes, &horizon, &dueDate, &folder,
 		&sessionID, &started, &state,
 		&lastActivity, &lastClaude, &staleAfter, &dormantUntil,
-		&status, &harvestedAt, &notifiedKey, &notifiedAt, &createdAt, &updatedAt, &greenhouse, &t.MinutesUnread)
+		&status, &harvestedAt, &notifiedKey, &notifiedAt, &createdAt, &updatedAt, &greenhouse, &next, &plannedAt, &t.MinutesUnread)
 	if err != nil {
 		return t, err
 	}
@@ -50,6 +50,8 @@ func scanTopic(r rowScanner) (domain.Topic, error) {
 	t.LastClaudeEventAt = timeFromNull(lastClaude)
 	t.StaleAfterMinutes = intFromNull(staleAfter)
 	t.DormantUntil = timeFromNull(dormantUntil)
+	t.NextDate = strFromNull(next)
+	t.PlannedAt = timeFromNull(plannedAt)
 	t.Status = domain.Status(status)
 	t.HarvestedAt = timeFromNull(harvestedAt)
 	t.LastNotifiedKey = strFromNull(notifiedKey)
@@ -64,13 +66,14 @@ func topicArgs(t domain.Topic) []any {
 		strOrNil(t.ClaudeSessionID), t.ClaudeSessionStarted, string(t.ClaudeState),
 		t.LastUserActivityAt.UnixMilli(), msOrNil(t.LastClaudeEventAt), intOrNil(t.StaleAfterMinutes), msOrNil(t.DormantUntil),
 		string(t.Status), msOrNil(t.HarvestedAt), strOrNil(t.LastNotifiedKey), msOrNil(t.LastNotifiedAt),
-		t.CreatedAt.UnixMilli(), t.UpdatedAt.UnixMilli(), sql.NullString{String: t.GreenhouseID, Valid: t.GreenhouseID != ""}}
+		t.CreatedAt.UnixMilli(), t.UpdatedAt.UnixMilli(), sql.NullString{String: t.GreenhouseID, Valid: t.GreenhouseID != ""},
+		strOrNil(t.NextDate), msOrNil(t.PlannedAt)}
 }
 
 // CreateTopic inserts a new topic.
 func (s *Store) CreateTopic(ctx context.Context, t domain.Topic) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO topics (`+topicColumns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO topics (`+topicColumns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		topicArgs(t)...)
 	return err
 }
@@ -84,7 +87,7 @@ func (s *Store) UpdateTopic(ctx context.Context, t domain.Topic) error {
 		title = ?, notes = ?, horizon = ?, due_date = ?, folder = ?,
 		claude_session_id = ?, claude_session_started = ?, claude_state = ?,
 		last_user_activity_at = ?, last_claude_event_at = ?, stale_after_minutes = ?, dormant_until = ?,
-		status = ?, harvested_at = ?, last_notified_key = ?, last_notified_at = ?, created_at = ?, updated_at = ?, greenhouse_id = ?
+		status = ?, harvested_at = ?, last_notified_key = ?, last_notified_at = ?, created_at = ?, updated_at = ?, greenhouse_id = ?, next_date = ?, planned_at = ?
 		WHERE id = ?`, args...)
 	if err != nil {
 		return err
