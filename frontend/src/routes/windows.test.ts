@@ -383,13 +383,17 @@ it('always shows the greenhouse of a topic, and moves it', async () => {
   await open(Main)
   listeners.get('open')!({ data: 'a' })
   await settle()
-  const select = () => document.querySelector<HTMLSelectElement>('select[aria-label=Greenhouse]')!
-  expect([...select().options].map((o) => o.text)).toEqual(['Home'])
+  const picker = () => document.querySelector('.greenhouse .current')!
+  expect(picker().textContent).toBe('Home') // alone: nothing to choose
+  expect(picker().tagName).toBe('SPAN')
   houses.items = [home, work]
   listeners.get('topics')!({})
   await settle()
-  select().value = 'g2'
-  select().dispatchEvent(new Event('change', { bubbles: true }))
+  ;(picker() as HTMLButtonElement).click()
+  await settle()
+  const item = [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')]
+  expect(item.map((b) => b.textContent)).toEqual([work.name])
+  item[0].click()
   await settle()
   expect(update).toHaveBeenCalledWith('a', { greenhouseId: 'g2' })
 })

@@ -113,7 +113,8 @@ conversation, and stay in Claude Code's history. The settings can turn this off.
 ## Greenhouses
 
 Sort your topics into several greenhouses (work, personal…), and show one or
-all of them. Each can have its own days and hours for reminders.
+all of them. Each can have its own days and hours for reminders. On a topic, click
+its greenhouse, under the title, to move it to another one.
 
 ## Meetings
 

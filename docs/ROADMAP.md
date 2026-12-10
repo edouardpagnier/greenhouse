@@ -27,7 +27,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 17 | New look and layout | **Done** |
 | 18 | Claude looks after the topic | **Done** |
 | 19 | The session as a conversation | **Done**, with push to talk, documents, images and permission buttons |
-| 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | Planned |
+| 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | **Done** |
 | 21 | Files of a topic: kept from every session, in a tab of the topic | Planned |
 | 22 | Focus: Claude suggests the topic to tackle now | Planned |
 
@@ -602,13 +602,15 @@ Part 2: permissions (done):
   - A process of the session holds the token and could show a card of its own; what it
     gets back is only the user's answer to that card.
 
-## Steps 20 to 22 (asked for, not started)
+## Steps 20 to 22 (asked for; 20 done)
 
-### Step 20: greenhouse of a topic
+### Step 20: greenhouse of a topic (done)
 
 - On the topic screen, the greenhouse shows as the coloured dot and name used in the lists
   of topics, instead of the drop-down list, which looks rough.
 - A click on it offers the other greenhouses, and moves the topic to the one chosen.
+- Done: a menu under the dot (arrows, Escape, a click outside closes it). With a single
+  greenhouse, the dot and name show, and there is nothing to click.
 
 ### Step 21: files of a topic
 

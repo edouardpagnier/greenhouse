@@ -1,6 +1,7 @@
 <!-- One topic: its story on the left, its Claude session on the right. In a
      small window, one or the other. -->
 <script lang="ts">
+  import GreenhousePicker from './GreenhousePicker.svelte'
   import { MeetingService, TopicService, type MeetingInfo, type SearchHit, type TopicPatch, type TopicView } from '../api'
   import { ago, dayLabel, dayOf, dueLabel, dueStatus, horizonLabel, reason } from '../format'
   import { grow } from '../grow'
@@ -219,9 +220,7 @@
         ></textarea>
         {#if active}
           {#if why.text}<p class:hot={why.action}>{why.text}</p>{/if}
-          <select class="greenhouse" aria-label="Greenhouse" value={topic.greenhouseId} onchange={(e) => save({ greenhouseId: e.currentTarget.value })}>
-            {#each topics.greenhouses as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-          </select>
+          <div class="greenhouse"><GreenhousePicker greenhouses={topics.greenhouses} current={topic.greenhouseId} onmove={(id) => save({ greenhouseId: id })} /></div>
         {:else}
           <p>Harvested {dayOf(topic.harvestedAt)}</p>
         {/if}
