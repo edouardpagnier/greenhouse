@@ -88,7 +88,7 @@ func settingsJSON(executable string, pages int) ([]byte, error) {
 			"Stop":              every,
 			"StopFailure":       every,
 			"MessageDisplay":    every,
-			"PermissionRequest": every,
+			"PermissionRequest": {{Hooks: []hookCommand{{Type: "command", Command: executable, Args: []string{Subcommand}, Timeout: 600}}}},
 			"Notification":      {{Matcher: "permission_prompt|elicitation_dialog|elicitation_url_dialog", Hooks: run}},
 			"SessionEnd":        every,
 			"SubagentStart":     every,

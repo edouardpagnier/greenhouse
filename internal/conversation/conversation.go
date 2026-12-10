@@ -28,6 +28,8 @@ type View struct {
 	Cut bool `json:"cut"`
 	// Unreadable when Claude Code's file is not understood.
 	Unreadable bool `json:"unreadable"`
+	// Asks are the permissions waiting for the user.
+	Asks []Ask `json:"asks"`
 }
 
 // Service reads the conversations of topics.
@@ -54,6 +56,7 @@ type topic struct {
 	revision int64
 	live     live
 	offered  map[string]bool // documents shown, which may be opened
+	asks     []*pending
 }
 
 type live struct {
@@ -97,7 +100,10 @@ func (s *Service) View(ctx context.Context, topicID string, revision int64) (Vie
 	if t.revision == revision {
 		return View{Revision: revision}, nil
 	}
-	v := View{Revision: t.revision, Live: t.writing(), Items: []Item{}, Unreadable: t.parser.messages > 3 && len(t.parser.items) == 0}
+	v := View{Revision: t.revision, Live: t.writing(), Items: []Item{}, Asks: []Ask{}, Unreadable: t.parser.messages > 3 && len(t.parser.items) == 0}
+	for _, w := range t.asks {
+		v.Asks = append(v.Asks, w.Ask)
+	}
 	items := t.parser.items
 	if len(items) > maxItems {
 		items, v.Cut = items[len(items)-maxItems:], true

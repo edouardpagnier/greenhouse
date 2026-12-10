@@ -46,14 +46,25 @@
     const timer = setTimeout(() => (slow = true), 4000)
     return () => clearTimeout(timer)
   })
-  const asked = $derived(term.running && (claudeState === 'waiting_input' || (claudeState === 'none' && slow && !term.atPrompt)))
+  // A permission that the conversation shows is answered there: the terminal
+  // only comes when none came, after a moment.
+  let permissions = $state(0)
+  let late = $state(false)
+  $effect(() => {
+    void topicId
+    late = false
+    if (claudeState !== 'waiting_input') return
+    const timer = setTimeout(() => (late = true), 900)
+    return () => clearTimeout(timer)
+  })
+  const asked = $derived(term.running && ((claudeState === 'waiting_input' && late && permissions === 0) || (claudeState === 'none' && slow && !term.atPrompt)))
   // The first key typed ends waiting_input, before the answer is complete: the
   // terminal stays until Claude Code takes messages again.
   let needed = $state(false)
   let neededBy = ''
   $effect.pre(() => {
     if (asked) needed = true
-    else if (!term.running || term.atPrompt || neededBy !== topicId) needed = false
+    else if (!term.running || term.atPrompt || neededBy !== topicId || permissions > 0) needed = false
     neededBy = topicId
   })
   /** What the user chose to see while the terminal is needed, or for a command. */
@@ -133,9 +144,8 @@
   </div>
   <div class="screen">
     <div class="host" bind:this={container}></div>
-    {#if !terminal}
-      <Conversation {topicId} {term} {claudeState} {helpers} {drafts} onterminal={answer}>{@render start()}</Conversation>
-    {:else if !term.running}
+    <Conversation {topicId} {term} {claudeState} {helpers} {drafts} onterminal={answer} hidden={terminal} bind:asking={permissions}>{@render start()}</Conversation>
+    {#if terminal && !term.running}
       <div class="overlay">{@render start()}</div>
     {/if}
   </div>

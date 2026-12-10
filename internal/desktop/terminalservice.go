@@ -8,6 +8,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/edouardpagnier/greenhouse/internal/conversation"
+	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/term"
 )
@@ -91,6 +92,16 @@ func (s *TerminalService) Conversation(ctx context.Context, topicID string, revi
 // shows it in the Finder. Nothing else can be opened.
 func (s *TerminalService) OpenFile(topicID, path string, reveal bool) error {
 	return s.talk.OpenFile(topicID, path, reveal)
+}
+
+// Decide answers a permission that the topic's conversation shows. Claude goes
+// on working when it is allowed, and is told the user refused otherwise.
+func (s *TerminalService) Decide(ctx context.Context, topicID, id string, allow bool) error {
+	if err := s.talk.Decide(topicID, id, allow); err != nil {
+		return err
+	}
+	s.sessions.HookEvent(ctx, topicID, domain.InputTyping, domain.Helpers{}) // as answering in the terminal
+	return nil
 }
 
 // Image returns an image shown in the topic's conversation, as a data URL.

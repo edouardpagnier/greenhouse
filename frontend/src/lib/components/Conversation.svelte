@@ -12,7 +12,7 @@
   import { isTalkKey, Talk } from '../talk.svelte'
 
   let {
-    topicId, term, claudeState, helpers, drafts, onterminal, children,
+    topicId, term, claudeState, helpers, drafts, onterminal, children, hidden = false, asking = $bindable(0),
   }: {
     topicId: string
     term: TopicTerminal
@@ -24,6 +24,10 @@
     onterminal: () => void
     /** What to do when no session runs. */
     children: Snippet
+    /** The terminal is shown instead: the conversation still watches for permissions. */
+    hidden?: boolean
+    /** How many permissions wait for an answer here. */
+    asking?: number
   } = $props()
 
   let view = $state.raw<ConversationView>()
@@ -48,7 +52,7 @@
   })
 
   function onWindowKeydown(e: KeyboardEvent) {
-    if (!isTalkKey(e) || !term.running) return
+    if (!isTalkKey(e) || !term.running || hidden) return
     e.preventDefault() // no space typed
     if (!e.repeat) talk.start()
   }
@@ -69,6 +73,31 @@
   })
 
   const waiting = $derived(claudeState === 'waiting_input')
+  const ask = $derived(view?.asks?.[0])
+  $effect(() => {
+    asking = view?.asks?.length ?? 0
+  })
+  // The buttons wait a moment: a click meant for something else must not allow.
+  let armed = $state(false)
+  let answering = $state(false)
+  $effect(() => {
+    void ask?.id
+    armed = false
+    const timer = setTimeout(() => (armed = true), 600)
+    return () => clearTimeout(timer)
+  })
+  async function decide(allow: boolean) {
+    if (!ask || !armed || answering) return
+    answering = true
+    problem = ''
+    try {
+      await TerminalService.Decide(topicId, ask.id, allow)
+    } catch {
+      problem = 'Claude no longer asks this: it was answered in the terminal.'
+    } finally {
+      answering = false
+    }
+  }
   const working = $derived(claudeState === 'running')
   const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
   const told = (v: ConversationView | undefined, text: string) => v?.items?.filter((i) => i.kind === 'you' && same(i.text, text)).length ?? 0
@@ -112,7 +141,7 @@
     // Not while the user types somewhere else, such as in the notes.
     const at = document.activeElement
     const elsewhere = at?.matches('input, textarea, select') && !term.element.contains(at)
-    if (term.running && !elsewhere) field?.focus()
+    if (term.running && !elsewhere && !hidden) field?.focus()
   })
 
   async function toEnd() {
@@ -152,7 +181,7 @@
 
 <svelte:window onkeydown={onWindowKeydown} onkeyup={onWindowKeyup} onblur={() => talk.cancel()} />
 
-<div class="talk">
+<div class="talk" class:hidden>
   <div class="list" bind:this={list} onscroll={() => (atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60)}>
     {#if view?.cut}<p class="note">The beginning is not shown.</p>{/if}
     {#if view?.unreadable}
@@ -182,7 +211,19 @@
   </div>
 
   {#if term.running}
-    {#if waiting}
+    {#if ask}
+      <div class="ask" role="alertdialog" aria-label={ask.title}>
+        <p class="ask-title">{ask.title}{#if (view?.asks?.length ?? 0) > 1}<span class="count"> · 1 of {view?.asks?.length}</span>{/if}</p>
+        {#if ask.subject}<pre class="subject">{ask.subject}</pre>{/if}
+        {#if ask.lines?.length}<pre class="diff">{#each ask.lines as l}<span class={l.added ? 'add' : 'del'}>{l.added ? '+ ' : '- '}{l.text}{'\n'}</span>{/each}{#if ask.more}<span class="more">… {ask.more} more lines</span>{/if}</pre>{/if}
+        {#if ask.detail}<pre class="detail">{ask.detail}</pre>{/if}
+        <div class="ask-actions">
+          <button class="primary" onclick={() => decide(true)} disabled={!armed || answering}>Allow once</button>
+          <button onclick={() => decide(false)} disabled={!armed || answering}>Refuse</button>
+          <button class="more-choices" onclick={onterminal}>More choices in the terminal</button>
+        </div>
+      </div>
+    {:else if waiting}
       <div class="status question"><span>Claude has a question</span><button class="primary" onclick={onterminal}>Answer in the terminal</button></div>
     {:else if working}
       <div class="status">
@@ -227,6 +268,20 @@
   .steps li { margin: 3px 0; overflow-wrap: anywhere; }
   .steps code { font-family: var(--mono); font-size: 12px; color: var(--text-soft); white-space: pre-wrap; }
   .steps .failed { color: var(--sun); }
+  .hidden { display: none; }
+  .ask { margin: 0 14px 10px; padding: 12px 14px; border-radius: 12px; background: var(--bud-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bud) 45%, transparent); display: flex; flex-direction: column; gap: 8px; max-height: 55%; overflow-y: auto; }
+  .ask-title { font-weight: 600; font-size: 15px; }
+  .count { font-weight: 400; color: var(--text-soft); }
+  .ask pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: #0006; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .ask .diff { max-height: 220px; overflow-y: auto; }
+  .diff .add { color: #9be3b4; }
+  .diff .del { color: #ff9e9e; }
+  .diff .more, .ask .detail { color: var(--text-soft); }
+  .ask .detail { background: none; padding: 0; font-family: var(--font); font-size: 13px; }
+  .ask-actions { display: flex; align-items: center; gap: 8px; }
+  .ask-actions button { padding: 6px 14px; border-radius: 8px; font-weight: 500; }
+  .ask-actions .more-choices { margin-left: auto; border: 0; background: none; color: var(--text-soft); text-decoration: underline; padding: 6px 4px; }
+  .ask-actions .more-choices:hover { color: var(--text); background: none; }
   .status { display: flex; align-items: center; gap: 12px; padding: 6px 14px 10px 22px; font-size: 14px; color: var(--text-soft); }
   .status span { flex: 1; min-width: 0; }
   .question { margin: 0 14px 10px; padding: 10px 12px 10px 14px; border-radius: 12px; background: var(--bud-soft); color: var(--text); font-weight: 600; }

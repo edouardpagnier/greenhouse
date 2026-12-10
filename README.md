@@ -67,8 +67,11 @@ Each topic has its own Claude Code session, run in a terminal inside the app:
 ### Conversation
 
 The session is shown as a conversation, with a place to write to Claude. The terminal is
-still there, underneath: *Terminal* shows it, and it comes by itself when Claude asks a
-question or a permission. Click *Answer Claude*, or the terminal, to answer. Commands
+still there, underneath: *Terminal* shows it. When Claude asks permission to run a
+command, edit a file or use a tool, the conversation shows what it wants, with *Allow
+once* and *Refuse*; other choices, such as allowing for good, stay in the terminal. The
+terminal comes by itself for questions with choices. Click *Answer Claude*, or the
+terminal, to answer. Commands
 that start with `/` or `!` also show the terminal.
 
 Documents that Claude reads, writes or names (PDF, Word, Excel, slides, images, text,
@@ -91,7 +94,7 @@ Greenhouse starts each session with a few extra
 [hooks](https://code.claude.com/docs/en/hooks), through a generated
 `--settings` file that adds to your own. They run `greenhouse hook`, which
 tells the app when Claude starts working, finishes or needs an answer, and the
-text Claude is writing, to show it as it comes. That text stays on this Mac, in
+text Claude is writing and what it asks permission to do, to show them. That text stays on this Mac, in
 memory; your prompts and what tools are used on are not sent. If your Claude Code
 settings disable hooks, sessions still work, without buds.
 

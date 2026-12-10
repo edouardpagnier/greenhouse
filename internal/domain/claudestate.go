@@ -1,5 +1,7 @@
 package domain
 
+import "encoding/json"
+
 // ClaudeInput is something that can change a topic's Claude state: a hook
 // reported by Claude Code, an action of the user, or the end of the process.
 // The values are written to the events journal.
@@ -24,6 +26,13 @@ type Helpers struct {
 	// Running lists all those at work, when Known.
 	Running []string
 	Known   bool
+}
+
+// Permission is what Claude asks to do, waiting for the user's answer.
+type Permission struct {
+	Tool  string
+	Input json.RawMessage // as Claude Code gives it
+	Agent bool            // asked by a helper
 }
 
 // LiveText is a part of a message that Claude is writing.

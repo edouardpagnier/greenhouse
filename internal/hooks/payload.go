@@ -7,6 +7,8 @@
 // Code for the conversation.
 package hooks
 
+import "encoding/json"
+
 import "github.com/edouardpagnier/greenhouse/internal/domain"
 
 // TokenHeader carries the token of the topic's session, and TopicHeader the
@@ -21,8 +23,8 @@ const Subcommand = "hook"
 
 // Payload is what the relay sends. Claude Code's hook input also holds prompts,
 // answers and what tools are used on: they are not listed here, so they never
-// leave the relay. The one exception is the text Claude is writing, which the
-// app shows.
+// leave the relay. The exceptions are the text Claude is writing, and what it
+// asks permission to do, which the app shows.
 type Payload struct {
 	TopicID          string `json:"topic_id"`
 	Event            string `json:"hook_event_name"`
@@ -38,6 +40,9 @@ type Payload struct {
 	MessageID string `json:"message_id,omitempty"`
 	Index     int    `json:"index,omitempty"`
 	Delta     string `json:"delta,omitempty"`
+	// What Claude asks to do (PermissionRequest), shown for the user to answer.
+	ToolName  string          `json:"tool_name,omitempty"`
+	ToolInput json.RawMessage `json:"tool_input,omitempty"`
 	// Page of the briefing to return. Only page 0 reports the event.
 	Page int `json:"greenhouse_page,omitempty"`
 }
@@ -75,7 +80,9 @@ func (p Payload) helpers() domain.Helpers {
 
 // answer is what the server returns when it has something for Claude.
 type answer struct {
-	Context string `json:"context"`
+	Context string `json:"context,omitempty"`
+	// Decision is allow or deny, when the user answered a permission in the app.
+	Decision string `json:"decision,omitempty"`
 }
 
 // input translates a hook event for the state machine. ok is false for
@@ -101,4 +108,14 @@ func (p Payload) input() (in domain.ClaudeInput, ok bool) {
 		return domain.InputSessionEnd, true
 	}
 	return "", false
+}
+
+// Tools whose permission is always answered in the terminal: they ask the user
+// to choose, rather than to allow.
+var choices = map[string]bool{"AskUserQuestion": true, "ExitPlanMode": true, "EnterPlanMode": true}
+
+// asks reports a permission that the app may answer.
+func (p Payload) asks() bool {
+	return p.Event == "PermissionRequest" && p.ToolName != "" && !choices[p.ToolName] &&
+		len(p.ToolInput) > 0 && len(p.ToolInput) <= maxToolInput && json.Valid(p.ToolInput)
 }

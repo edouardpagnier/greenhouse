@@ -35,10 +35,16 @@ type Briefer interface {
 	Changes(ctx context.Context, topicID string) string
 }
 
+// Asker shows a permission to the user and waits for the answer: allow, deny,
+// or "" when it is answered elsewhere or the context ends. It calls asked once
+// the permission shows.
+type Asker func(ctx context.Context, topicID string, p domain.Permission, asked func()) string
+
 // Server receives hook events on the loopback interface.
 type Server struct {
 	handle Handler
 	live   func(topicID string, t domain.LiveText)
+	ask    Asker
 	brief  Briefer
 	log    *slog.Logger
 	secret [32]byte
@@ -48,12 +54,13 @@ type Server struct {
 }
 
 // Listen starts a server on a free port of 127.0.0.1, with a new secret.
-// live receives what Claude is writing. It and the briefer may be nil.
-func Listen(h Handler, live func(string, domain.LiveText), b Briefer, log *slog.Logger) (*Server, error) {
+// live receives what Claude is writing, ask the permissions. They and the
+// briefer may be nil.
+func Listen(h Handler, live func(string, domain.LiveText), ask Asker, b Briefer, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Server{handle: h, live: live, brief: b, log: log}
+	s := &Server{handle: h, live: live, ask: ask, brief: b, log: log}
 	if _, err := rand.Read(s.secret[:]); err != nil {
 		return nil, fmt.Errorf("generate hook token: %w", err)
 	}
@@ -135,10 +142,29 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.live(topicID, domain.LiveText{MessageID: p.MessageID, Index: p.Index, Text: p.Delta})
 	}
 	in, ok := p.input()
-	if h := p.helpers(); p.Page == 0 && (ok || h.Started != "" || h.Stopped != "") {
-		// The relay may give up waiting: the event still counts.
-		s.handle(context.WithoutCancel(r.Context()), p.TopicID, in, h)
+	report := func() {
+		if h := p.helpers(); p.Page == 0 && (ok || h.Started != "" || h.Stopped != "") {
+			// The relay may give up waiting: the event still counts.
+			s.handle(context.WithoutCancel(r.Context()), p.TopicID, in, h)
+		}
 	}
+	if p.Page == 0 && p.asks() && s.ask != nil {
+		// The answer may take minutes. The context ends when Claude Code stops
+		// the relay, which it does when the user answers in the terminal.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(AskTimeout + time.Minute))
+		reported := false
+		d := s.ask(r.Context(), topicID, domain.Permission{Tool: p.ToolName, Input: p.ToolInput, Agent: p.AgentID != ""}, func() {
+			report()
+			reported = true
+		})
+		if !reported {
+			report()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(answer{Decision: d})
+		return
+	}
+	report()
 	text := ""
 	if s.brief != nil {
 		switch p.Event {

@@ -2,10 +2,13 @@ package conversation
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 )
@@ -260,5 +263,64 @@ func TestImages(t *testing.T) {
 	}
 	if _, _, err := f.Image(domain.NewID(), png); err == nil {
 		t.Error("gave it to another topic")
+	}
+}
+
+func TestPermissions(t *testing.T) {
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	answers := make(chan string, 2)
+	ask := func(tool, input string, agent bool) {
+		go func() {
+			answers <- f.Ask(ctx, f.topic, domain.Permission{Tool: tool, Input: json.RawMessage(input), Agent: agent}, func() {})
+		}()
+	}
+	shown := func(n int) []Ask {
+		t.Helper()
+		for range 200 {
+			if v := f.view(0); len(v.Asks) == n {
+				return v.Asks
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("not %d asks", n)
+		return nil
+	}
+	ask("Edit", `{"file_path":"/w/a.conf","old_string":"ttl 86400\n","new_string":"ttl 300\nnew line"}`, false)
+	a := shown(1)[0]
+	want := Ask{ID: a.ID, Title: "Claude wants to edit a file", Subject: "/w/a.conf", Lines: []Line{{false, "ttl 86400"}, {true, "ttl 300"}, {true, "new line"}}}
+	if !reflect.DeepEqual(a, want) || len(a.ID) != 24 {
+		t.Fatalf("%+v", a)
+	}
+	if err := f.Decide(f.topic, "nope", true); err == nil {
+		t.Fatal("answered what was not asked")
+	}
+	if err := f.Decide(domain.NewID(), a.ID, true); err == nil {
+		t.Fatal("answered from another topic")
+	}
+	if err := f.Decide(f.topic, a.ID, true); err != nil || <-answers != "allow" {
+		t.Fatal(err)
+	}
+	shown(0)
+	if err := f.Decide(f.topic, a.ID, false); err == nil {
+		t.Fatal("answered twice")
+	}
+
+	ask("Bash", `{"command":"rm -rf build","description":"Clean"}`, true)
+	if a := shown(1)[0]; a.Title != "A helper wants to run a command" || a.Subject != "rm -rf build" || a.Detail != "Clean" {
+		t.Fatalf("%+v", a)
+	}
+	cancel() // answered in the terminal
+	if d := <-answers; d != "" {
+		t.Fatal(d)
+	}
+	shown(0)
+	for _, input := range []string{`{"questions":[]}`, `not json`} {
+		if d := f.Ask(context.Background(), f.topic, domain.Permission{Tool: "Bash", Input: json.RawMessage(input)}, func() { t.Error("shown") }); d != "" {
+			t.Error(d)
+		}
+	}
+	if a, ok := describe(domain.Permission{Tool: "mcp__drive__delete_file", Input: json.RawMessage(`{"id":"42"}`)}); !ok || a.Title != "Claude wants to use delete_file of drive" || !strings.Contains(a.Detail, `"id": "42"`) {
+		t.Fatalf("%+v", a)
 	}
 }

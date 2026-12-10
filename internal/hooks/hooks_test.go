@@ -44,7 +44,7 @@ func listen(t *testing.T) (*Server, chan got) {
 	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput, h domain.Helpers) {
 		ch <- got{id, in}
 		last = h
-	}, func(_ string, l domain.LiveText) { text = l }, fakeBriefer{}, nil)
+	}, func(_ string, l domain.LiveText) { text = l }, nil, fakeBriefer{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,5 +292,84 @@ func TestRelayPrintsTheBriefing(t *testing.T) {
 	}
 	if ask(start, "x") != "" {
 		t.Error("bad page")
+	}
+}
+
+func TestRelayWaitsForTheUsersAnswer(t *testing.T) {
+	var (
+		asked  []domain.Permission
+		answer = "allow"
+		states = make(chan domain.ClaudeInput, 10)
+		ended  = make(chan bool, 1)
+	)
+	s, err := Listen(func(_ context.Context, _ string, in domain.ClaudeInput, _ domain.Helpers) { states <- in }, nil,
+		func(ctx context.Context, _ string, p domain.Permission, shown func()) string {
+			asked = append(asked, p)
+			shown()
+			if answer == "wait" {
+				<-ctx.Done() // the relay gave up, as when the user answers in the terminal
+				ended <- true
+				return ""
+			}
+			return answer
+		}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	relay := func(stdin string, timeout time.Duration) string {
+		var out strings.Builder
+		Relay(nil, strings.NewReader(stdin), &out, envOf(s), timeout)
+		return out.String()
+	}
+	bash := `{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"mkdir x"}}`
+	if out := relay(bash, RelayTimeout); !strings.Contains(out, `"behavior":"allow"`) || len(asked) != 1 || asked[0].Tool != "Bash" || <-states != domain.InputNeedsAnswer {
+		t.Fatalf("%q %v", out, asked)
+	}
+	answer = "deny"
+	if out := relay(bash, RelayTimeout); !strings.Contains(out, `"behavior":"deny"`) || !strings.Contains(out, `"message"`) {
+		t.Fatalf("%q", out)
+	}
+	<-states
+	// Choices, and what is too large to show, stay in the terminal.
+	for _, stdin := range []string{
+		`{"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":{"questions":[]}}`,
+		`{"hook_event_name":"PermissionRequest","tool_name":"Write","tool_input":{"content":"` + strings.Repeat("x", maxToolInput) + `"}}`,
+	} {
+		if out := relay(stdin, RelayTimeout); out != "" || len(asked) != 2 || <-states != domain.InputNeedsAnswer {
+			t.Fatalf("%q %d", out, len(asked))
+		}
+	}
+	answer = "wait"
+	_ = relayWithin(t, func() { relayGivesUp(t, s, bash) })
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the app kept waiting after the relay left")
+	}
+}
+
+// relayGivesUp sends a permission and leaves before the answer.
+func relayGivesUp(t *testing.T, s *Server, stdin string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	var p Payload
+	json.Unmarshal([]byte(stdin), &p)
+	if out := relay(ctx, 0, p, envOf(s)); out != nil {
+		t.Errorf("%q", out)
+	}
+}
+
+func relayWithin(t *testing.T, f func()) bool {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { f(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(5 * time.Second):
+		t.Fatal("too long")
+		return false
 	}
 }

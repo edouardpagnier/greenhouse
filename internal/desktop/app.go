@@ -107,7 +107,7 @@ func Run(assets fs.FS) error {
 			talk.Quiet(topicID)
 		}
 		sessions.HookEvent(ctx, topicID, in, h)
-	}, talk.Writing, brief, logger)
+	}, talk.Writing, talk.Ask, brief, logger)
 	if err != nil {
 		return err
 	}

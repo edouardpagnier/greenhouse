@@ -26,7 +26,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 16 | Morning review | **Done**, before step 15 |
 | 17 | New look and layout | **Done** |
 | 18 | Claude looks after the topic | **Done** |
-| 19 | The session as a conversation | **Part 1 done**, with push to talk. Part 2: permission buttons |
+| 19 | The session as a conversation | **Done**, with push to talk, documents, images and permission buttons |
 | 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | Planned |
 | 21 | Files of a topic: kept from every session, in a tab of the topic | Planned |
 | 22 | Focus: Claude suggests the topic to tackle now | Planned |
@@ -579,7 +579,28 @@ Push to talk (done):
 - **Trade-offs**: the microphone is open while the key is held, from the conversation of the
   topic shown. Neither audio nor text is logged.
 
-Part 2: *Allow once* and *Refuse* in the conversation.
+Part 2: permissions (done):
+
+- The `PermissionRequest` hook waits for the user's answer: the relay sends the tool and its
+  input, the app shows a card in the conversation (what it is, the command, the file and
+  its change, the address…) with *Allow once* and *Refuse*, and the relay prints the
+  decision for Claude Code. Its dialog stays in the terminal meanwhile; answering there
+  makes Claude Code stop the relay, and the card goes.
+- Questions with choices (`AskUserQuestion`, plans) and inputs over 64 KB stay in the
+  terminal, which then comes by itself after a moment, as before.
+- The conversation keeps watching under the terminal, so that a permission shows as a card
+  rather than bringing the terminal.
+- Tried with Claude Code 2.1.341 through the app's relay: allowed, refused, answered in the
+  terminal.
+- **Trade-offs**:
+  - Allowing from the app needs a click on the card, never a key, and the buttons only work
+    600 ms after it shows. Only *once*: allowing for good, or for a folder, stays in the
+    terminal's dialog.
+  - What Claude asks to do, including file contents, goes through the local hook server and
+    stays in memory, never in logs or `events`. The relay waits up to 9 min 30 s (the hook's
+    timeout is 10 min), then leaves the question to the terminal.
+  - A process of the session holds the token and could show a card of its own; what it
+    gets back is only the user's answer to that card.
 
 ## Steps 20 to 22 (asked for, not started)
 

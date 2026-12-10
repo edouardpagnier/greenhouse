@@ -4,19 +4,20 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
-const { service, startNew, focus, say, talk, dictation, openFile } = vi.hoisted(() => ({
+const { service, startNew, focus, say, talk, dictation, openFile, decide } = vi.hoisted(() => ({
   startNew: vi.fn(),
   focus: vi.fn(),
+  decide: vi.fn(async () => {}),
   openFile: vi.fn(async () => {}),
   dictation: { Start: vi.fn(async () => {}), Stop: vi.fn(async () => 'from my voice'), Cancel: vi.fn(async () => {}) },
   say: vi.fn(async (_: string) => true),
-  talk: { revision: 1, items: [] as unknown[], live: '', cut: false, unreadable: false },
+  talk: { revision: 1, items: [] as unknown[], live: '', cut: false, unreadable: false, asks: [] as unknown[] },
   service: { Update: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
     DoneForToday: vi.fn(async () => ({ next: '2026-12-14', horizon: 'week' })), SuggestFirst: vi.fn(async () => '2026-12-15'),
   },
 }))
 vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() } }))
-vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile, Image: async () => 'data:image/png;base64,AA==' }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
+vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile, Decide: decide, Image: async () => 'data:image/png;base64,AA==' }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
@@ -141,10 +142,32 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   field.dispatchEvent(new Event('input', { bubbles: true }))
   flushSync()
 
-  // A question is answered in the terminal, which comes by itself.
+  // A permission is answered in the conversation: the terminal stays away.
+  talk.revision = 2
+  talk.asks = [{ id: 'k1', title: 'Claude wants to run a command', subject: 'mkdir x', detail: 'Make x', lines: [], more: 0 }]
   panel.show(topic({ claudeState: 'waiting_input' }))
+  await wait(500)
   flushSync()
-  expect(document.querySelector('.talk')).toBeNull()
+  expect(document.querySelector('.ask pre')?.textContent).toBe('mkdir x')
+  click('Allow once') // too early: a click meant for something else
+  expect(decide).not.toHaveBeenCalled()
+  await wait(1000)
+  flushSync()
+  expect(document.querySelector('.talk.hidden')).toBeNull()
+  click('Allow once')
+  await settle()
+  expect(decide).toHaveBeenLastCalledWith('a', 'k1', true)
+  talk.revision = 3
+  talk.asks = []
+  await wait(450)
+
+  // A question is answered in the terminal, which comes by itself, after a moment.
+  panel.show(topic({ claudeState: 'running' }))
+  flushSync()
+  panel.show(topic({ claudeState: 'waiting_input' }))
+  await wait(1000)
+  flushSync()
+  expect(document.querySelector('.talk.hidden')).not.toBeNull()
   expect(focus).not.toHaveBeenCalled() // Enter, meant for a message, would accept it
   click('Answer Claude')
   await settle()
@@ -153,15 +176,18 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   term.atPrompt = false
   panel.show(topic({ claudeState: 'running' }))
   flushSync()
-  expect(document.querySelector('.talk')).toBeNull()
+  expect(document.querySelector('.talk.hidden')).not.toBeNull()
   panel.show(topic({ claudeState: 'waiting_input' })) // another question
+  await wait(1000)
   flushSync()
   term.atPrompt = true
   panel.show(topic({ claudeState: 'running' }))
   flushSync()
-  expect(document.querySelector('.talk')).not.toBeNull()
+  expect(document.querySelector('.talk.hidden')).toBeNull()
   term.running = false
-})
+}, 15000)
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const settle = async () => {
   await new Promise((r) => setTimeout(r))
