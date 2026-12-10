@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 )
@@ -32,8 +34,10 @@ type Injector struct {
 	Dir string
 	// Executable is the absolute path of the greenhouse binary.
 	Executable string
-	// Env returns the variables the relay needs (Server.Env).
-	Env func() []string
+	// Env returns the variables the relay of a topic needs (Server.Env).
+	Env func(topicID string) []string
+	// Pages is how many hooks share the briefing of a session that starts.
+	Pages int
 }
 
 // Settings writes the topic's --settings file and returns its path with the
@@ -43,7 +47,7 @@ func (i *Injector) Settings(topicID string) (string, []string, error) {
 	if !domain.IsID(topicID) {
 		return "", nil, errors.New("invalid topic id")
 	}
-	b, err := settingsJSON(i.Executable)
+	b, err := settingsJSON(i.Executable, i.Pages)
 	if err != nil {
 		return "", nil, err
 	}
@@ -51,7 +55,7 @@ func (i *Injector) Settings(topicID string) (string, []string, error) {
 	if err := writePrivate(path, b); err != nil {
 		return "", nil, err
 	}
-	return path, i.Env(), nil
+	return path, i.Env(topicID), nil
 }
 
 // Clean removes the settings files left by a previous run.
@@ -63,14 +67,18 @@ func (i *Injector) Clean() error {
 	return err
 }
 
-func settingsJSON(executable string) ([]byte, error) {
+func settingsJSON(executable string, pages int) ([]byte, error) {
 	// With args, Claude Code runs the command directly, without a shell:
 	// the path needs no quoting.
 	run := []hookCommand{{Type: "command", Command: executable, Args: []string{Subcommand}, Timeout: 5}}
 	every := []hookGroup{{Hooks: run}}
+	start := slices.Clone(run)
+	for page := 1; page < pages; page++ {
+		start = append(start, hookCommand{Type: "command", Command: executable, Args: []string{Subcommand, strconv.Itoa(page)}, Timeout: 5})
+	}
 	return json.MarshalIndent(map[string]any{
 		"hooks": map[string][]hookGroup{
-			"SessionStart":     every,
+			"SessionStart":     {{Hooks: start}},
 			"UserPromptSubmit": every,
 			"Stop":             every,
 			"StopFailure":      every,

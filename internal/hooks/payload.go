@@ -3,13 +3,18 @@
 // Each session is started with a generated --settings file whose hooks run
 // `greenhouse hook`. That short-lived process (Relay) forwards the event to
 // the Server listening on 127.0.0.1 inside the app, with a token generated
-// at each start.
+// at each start. The answer may hold a briefing, which the relay hands to Claude
+// Code for the conversation.
 package hooks
 
 import "github.com/edouardpagnier/greenhouse/internal/domain"
 
-// TokenHeader carries the token of the running app.
-const TokenHeader = "X-Greenhouse-Token"
+// TokenHeader carries the token of the topic's session, and TopicHeader the
+// topic.
+const (
+	TokenHeader = "X-Greenhouse-Token"
+	TopicHeader = "X-Greenhouse-Topic"
+)
 
 // Subcommand is the argument that makes the greenhouse binary act as a relay.
 const Subcommand = "hook"
@@ -22,6 +27,13 @@ type Payload struct {
 	Event            string `json:"hook_event_name"`
 	Source           string `json:"source,omitempty"`            // SessionStart
 	NotificationType string `json:"notification_type,omitempty"` // Notification
+	// Page of the briefing to return. Only page 0 reports the event.
+	Page int `json:"greenhouse_page,omitempty"`
+}
+
+// answer is what the server returns when it has something for Claude.
+type answer struct {
+	Context string `json:"context"`
 }
 
 // input translates a hook event for the state machine. ok is false for

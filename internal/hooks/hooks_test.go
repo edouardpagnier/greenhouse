@@ -3,6 +3,7 @@ package hooks
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,10 +25,17 @@ type got struct {
 	in    domain.ClaudeInput
 }
 
+type fakeBriefer struct{}
+
+func (fakeBriefer) Start(_ context.Context, id string, page int) string {
+	return fmt.Sprintf("about %s, page %d", id, page)
+}
+func (fakeBriefer) Changes(context.Context, string) string { return "" }
+
 func listen(t *testing.T) (*Server, chan got) {
 	t.Helper()
 	ch := make(chan got, 10)
-	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput) { ch <- got{id, in} }, nil)
+	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput) { ch <- got{id, in} }, fakeBriefer{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +45,7 @@ func listen(t *testing.T) (*Server, chan got) {
 
 func envOf(s *Server) func(string) string {
 	m := map[string]string{claude.EnvTopicID: topic}
-	for _, kv := range s.Env() {
+	for _, kv := range s.Env(topic) {
 		k, v, _ := strings.Cut(kv, "=")
 		m[k] = v
 	}
@@ -63,7 +71,7 @@ func TestRelayToServer(t *testing.T) {
 		{`{"hook_event_name":"PreToolUse"}`, ""},
 		{`not json`, ""},
 	} {
-		Relay(strings.NewReader(c.stdin), envOf(s), RelayTimeout)
+		Relay(nil, strings.NewReader(c.stdin), io.Discard, envOf(s), RelayTimeout)
 		// The server handles the event before answering the relay.
 		select {
 		case g := <-ch:
@@ -87,8 +95,8 @@ func TestRelayNeverForwardsContents(t *testing.T) {
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
 	env := map[string]string{claude.EnvTopicID: topic, claude.EnvPort: u.Port(), claude.EnvToken: "t"}
-	Relay(strings.NewReader(`{"hook_event_name":"UserPromptSubmit","prompt":"secret","cwd":"/secret","transcript_path":"/secret"}`),
-		func(k string) string { return env[k] }, RelayTimeout)
+	Relay(nil, strings.NewReader(`{"hook_event_name":"UserPromptSubmit","prompt":"secret","cwd":"/secret","transcript_path":"/secret"}`),
+		io.Discard, func(k string) string { return env[k] }, RelayTimeout)
 	if !strings.Contains(body, "UserPromptSubmit") || strings.Contains(body, "secret") {
 		t.Fatalf("body %q", body)
 	}
@@ -99,14 +107,14 @@ func TestRelayGivesUp(t *testing.T) {
 	r, w := io.Pipe() // never closed, never written
 	defer w.Close()
 	start := time.Now()
-	Relay(r, envOf(s), 50*time.Millisecond)
+	Relay(nil, r, io.Discard, envOf(s), 50*time.Millisecond)
 	if d := time.Since(start); d > time.Second {
 		t.Fatalf("relay took %v", d)
 	}
 	// Outside Greenhouse, or once the app is gone: nothing happens.
-	Relay(strings.NewReader(`{}`), func(string) string { return "" }, RelayTimeout)
+	Relay(nil, strings.NewReader(`{}`), io.Discard, func(string) string { return "" }, RelayTimeout)
 	s.Close()
-	Relay(strings.NewReader(`{"hook_event_name":"Stop"}`), envOf(s), RelayTimeout)
+	Relay(nil, strings.NewReader(`{"hook_event_name":"Stop"}`), io.Discard, envOf(s), RelayTimeout)
 }
 
 func TestServerRejects(t *testing.T) {
@@ -114,24 +122,27 @@ func TestServerRejects(t *testing.T) {
 	if !strings.HasPrefix(s.addr, "127.0.0.1:") {
 		t.Fatalf("listening on %s", s.addr)
 	}
+	token := s.token(topic)
 	ok := `{"topic_id":"` + topic + `","hook_event_name":"Stop"}`
 	for _, c := range []struct {
 		name, method, path, host, token, body string
 		want                                  int
 	}{
-		{"valid", "POST", "/hook", s.addr, s.token, ok, 204},
+		{"valid", "POST", "/hook", s.addr, token, ok, 204},
 		{"no token", "POST", "/hook", s.addr, "", ok, 403},
 		{"wrong token", "POST", "/hook", s.addr, strings.Repeat("0", 64), ok, 403},
-		{"rebinding host", "POST", "/hook", "evil.example", s.token, ok, 403},
-		{"localhost", "POST", "/hook", strings.Replace(s.addr, "127.0.0.1", "localhost", 1), s.token, ok, 403},
-		{"GET", "GET", "/hook", s.addr, s.token, "", 405},
-		{"other path", "POST", "/", s.addr, s.token, ok, 404},
-		{"bad topic", "POST", "/hook", s.addr, s.token, `{"topic_id":"../x","hook_event_name":"Stop"}`, 400},
-		{"bad json", "POST", "/hook", s.addr, s.token, `{`, 400},
-		{"too big", "POST", "/hook", s.addr, s.token, `{"x":"` + strings.Repeat("x", maxBody) + `"}`, 413},
+		{"token of another topic", "POST", "/hook", s.addr, s.token(strings.Replace(topic, "0b", "0c", 1)), ok, 403},
+		{"rebinding host", "POST", "/hook", "evil.example", token, ok, 403},
+		{"localhost", "POST", "/hook", strings.Replace(s.addr, "127.0.0.1", "localhost", 1), token, ok, 403},
+		{"GET", "GET", "/hook", s.addr, token, "", 405},
+		{"other path", "POST", "/", s.addr, token, ok, 404},
+		{"another topic in the body", "POST", "/hook", s.addr, token, `{"topic_id":"` + strings.Replace(topic, "0b", "0c", 1) + `","hook_event_name":"Stop"}`, 400},
+		{"bad json", "POST", "/hook", s.addr, token, `{`, 400},
+		{"too big", "POST", "/hook", s.addr, token, `{"x":"` + strings.Repeat("x", maxBody) + `"}`, 413},
 	} {
 		req, _ := http.NewRequest(c.method, "http://"+s.addr+c.path, strings.NewReader(c.body))
 		req.Host = c.host
+		req.Header.Set(TopicHeader, topic)
 		if c.token != "" {
 			req.Header.Set(TokenHeader, c.token)
 		}
@@ -148,7 +159,7 @@ func TestServerRejects(t *testing.T) {
 		t.Errorf("%d events handled, want 1", len(ch))
 	}
 	other, _ := listen(t)
-	if len(s.token) != 64 || other.token == s.token {
+	if len(token) != 64 || other.token(topic) == token {
 		t.Error("token is not random")
 	}
 }
@@ -156,7 +167,7 @@ func TestServerRejects(t *testing.T) {
 func TestSettingsFile(t *testing.T) {
 	dir := t.TempDir()
 	env := []string{"GREENHOUSE_PORT=1", "GREENHOUSE_TOKEN=secret"}
-	i := &Injector{Dir: dir, Executable: "/Apps/My App/greenhouse", Env: func() []string { return env }}
+	i := &Injector{Dir: dir, Executable: "/Apps/My App/greenhouse", Env: func(string) []string { return env }, Pages: 3}
 	path, gotEnv, err := i.Settings(topic)
 	if err != nil || !slices.Equal(gotEnv, env) {
 		t.Fatalf("%v %v", gotEnv, err)
@@ -177,7 +188,11 @@ func TestSettingsFile(t *testing.T) {
 	}
 	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "SessionEnd"} {
 		g := s.Hooks[ev]
-		if len(g) != 1 || len(g[0].Hooks) != 1 || g[0].Hooks[0].Command != i.Executable || !slices.Equal(g[0].Hooks[0].Args, []string{"hook"}) {
+		want := 1
+		if ev == "SessionStart" {
+			want = 3
+		}
+		if len(g) != 1 || len(g[0].Hooks) != want || g[0].Hooks[0].Command != i.Executable || !slices.Equal(g[0].Hooks[0].Args, []string{"hook"}) {
 			t.Errorf("%s: %+v", ev, g)
 		}
 	}
@@ -189,5 +204,41 @@ func TestSettingsFile(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(dir); len(left) != 0 {
 		t.Errorf("left after Clean: %v", left)
+	}
+}
+
+func TestRelayPrintsTheBriefing(t *testing.T) {
+	s, ch := listen(t)
+	ask := func(stdin string, args ...string) string {
+		var out strings.Builder
+		Relay(args, strings.NewReader(stdin), &out, envOf(s), RelayTimeout)
+		return out.String()
+	}
+	start := `{"hook_event_name":"SessionStart","source":"resume"}`
+	var got struct {
+		Out struct {
+			Event   string `json:"hookEventName"`
+			Context string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	for page, args := range [][]string{nil, {"1"}} {
+		if err := json.Unmarshal([]byte(ask(start, args...)), &got); err != nil ||
+			got.Out.Event != "SessionStart" || got.Out.Context != fmt.Sprintf("about %s, page %d", topic, page) {
+			t.Errorf("%+v %v", got, err)
+		}
+	}
+	if len(ch) != 1 {
+		t.Errorf("%d events, want one whatever the pages", len(ch))
+	}
+	if out := ask(`{"hook_event_name":"SessionStart","source":"compact"}`); out == "" {
+		t.Error("a compacted conversation lost its briefing")
+	}
+	for _, stdin := range []string{`{"hook_event_name":"UserPromptSubmit"}`, `{"hook_event_name":"Stop"}`} {
+		if out := ask(stdin); out != "" {
+			t.Errorf("%s: %s", stdin, out)
+		}
+	}
+	if ask(start, "x") != "" {
+		t.Error("bad page")
 	}
 }

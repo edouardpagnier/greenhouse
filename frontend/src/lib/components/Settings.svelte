@@ -203,6 +203,14 @@
           </span>
         </div>
         <p class="hint">Applies to the next session you start.</p>
+        <label class="row">
+          <span>Tell Claude about the topic</span>
+          <input type="checkbox" checked={settings.briefing} onchange={(e) => save({ briefing: e.currentTarget.checked })} />
+        </label>
+        <p class="hint">
+          Its session knows the title, due date, notes and minutes of the topic, and what changes. They are sent to
+          Anthropic with the conversation.
+        </p>
       </section>
 
       <button onclick={restoreDefaults}>Restore defaults</button>

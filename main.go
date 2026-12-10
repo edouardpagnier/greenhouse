@@ -18,7 +18,7 @@ func main() {
 	// Subcommands are dispatched before the desktop app starts: Wails takes
 	// the single-instance lock in application.New.
 	if len(os.Args) > 1 && os.Args[1] == hooks.Subcommand {
-		hooks.Relay(os.Stdin, os.Getenv, hooks.RelayTimeout)
+		hooks.Relay(os.Args[2:], os.Stdin, os.Stdout, os.Getenv, hooks.RelayTimeout)
 		return // always exit 0: a failing hook would disturb Claude Code
 	}
 

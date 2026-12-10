@@ -2,8 +2,9 @@ package hooks
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
-	"crypto/subtle"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,33 +25,40 @@ const maxBody = 64 << 10
 // Handler receives the state changes reported by sessions.
 type Handler func(ctx context.Context, topicID string, in domain.ClaudeInput)
 
+// Briefer returns what Claude should know about a topic, or "".
+type Briefer interface {
+	// Start is for a session that starts, is resumed or lost its context.
+	Start(ctx context.Context, topicID string, page int) string
+	// Changes is for a message of the user.
+	Changes(ctx context.Context, topicID string) string
+}
+
 // Server receives hook events on the loopback interface.
 type Server struct {
 	handle Handler
+	brief  Briefer
 	log    *slog.Logger
-	token  string
+	secret [32]byte
 	addr   string // 127.0.0.1:port
 	port   int
 	http   *http.Server
 }
 
-// Listen starts a server on a free port of 127.0.0.1, with a new token.
-func Listen(h Handler, log *slog.Logger) (*Server, error) {
+// Listen starts a server on a free port of 127.0.0.1, with a new secret.
+// The briefer may be nil.
+func Listen(h Handler, b Briefer, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	s := &Server{handle: h, brief: b, log: log}
+	if _, err := rand.Read(s.secret[:]); err != nil {
 		return nil, fmt.Errorf("generate hook token: %w", err)
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("listen for hooks: %w", err)
 	}
-	s := &Server{
-		handle: h, log: log, token: hex.EncodeToString(b[:]),
-		addr: ln.Addr().String(), port: ln.Addr().(*net.TCPAddr).Port,
-	}
+	s.addr, s.port = ln.Addr().String(), ln.Addr().(*net.TCPAddr).Port
 	s.http = &http.Server{
 		Handler:           s,
 		ReadHeaderTimeout: 2 * time.Second,
@@ -70,13 +78,21 @@ func Listen(h Handler, log *slog.Logger) (*Server, error) {
 // Close stops the server.
 func (s *Server) Close() error { return s.http.Close() }
 
-// Env is what the relay needs to reach this server. It holds the token:
-// never log it.
-func (s *Server) Env() []string {
-	return []string{claude.EnvPort + "=" + strconv.Itoa(s.port), claude.EnvToken + "=" + s.token}
+// token is different for each topic: answers hold notes and minutes, and a
+// session must not read those of another topic.
+func (s *Server) token(topicID string) string {
+	mac := hmac.New(sha256.New, s.secret[:])
+	mac.Write([]byte(topicID))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// ServeHTTP accepts POST /hook from holders of the token, nothing else.
+// Env is what the relay of a topic needs to reach this server. It holds the
+// token: never log it.
+func (s *Server) Env(topicID string) []string {
+	return []string{claude.EnvPort + "=" + strconv.Itoa(s.port), claude.EnvToken + "=" + s.token(topicID)}
+}
+
+// ServeHTTP accepts POST /hook from holders of the topic's token, nothing else.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A web page can reach 127.0.0.1 through a domain it controls (DNS
 	// rebinding): the Host header gives it away.
@@ -84,7 +100,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get(TokenHeader)), []byte(s.token)) != 1 {
+	topicID := r.Header.Get(TopicHeader)
+	if !domain.IsID(topicID) || !hmac.Equal([]byte(r.Header.Get(TokenHeader)), []byte(s.token(topicID))) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -107,13 +124,27 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if !domain.IsID(p.TopicID) {
+	if p.TopicID != topicID {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if in, ok := p.input(); ok {
+	if in, ok := p.input(); ok && p.Page == 0 {
 		// The relay may give up waiting: the event still counts.
 		s.handle(context.WithoutCancel(r.Context()), p.TopicID, in)
 	}
-	w.WriteHeader(http.StatusNoContent)
+	text := ""
+	if s.brief != nil {
+		switch p.Event {
+		case "SessionStart":
+			text = s.brief.Start(r.Context(), topicID, p.Page)
+		case "UserPromptSubmit":
+			text = s.brief.Changes(r.Context(), topicID)
+		}
+	}
+	if text == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(answer{Context: text}) // the relay may be gone
 }

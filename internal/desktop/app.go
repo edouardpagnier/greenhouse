@@ -17,6 +17,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/edouardpagnier/greenhouse/internal/briefing"
 	"github.com/edouardpagnier/greenhouse/internal/capture"
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
@@ -84,9 +85,10 @@ func Run(assets fs.FS) error {
 		shell    *Shell
 		sessions *session.Service
 	)
+	brief := &briefing.Service{Store: st, Enabled: func(ctx context.Context) bool { return g.Prefs(ctx).Briefing }, Log: logger}
 	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput) {
 		sessions.HookEvent(ctx, topicID, in)
-	}, logger)
+	}, brief, logger)
 	if err != nil {
 		return err
 	}
@@ -95,7 +97,7 @@ func Run(assets fs.FS) error {
 	if err != nil {
 		return fmt.Errorf("locate the greenhouse binary: %w", err)
 	}
-	injector := &hooks.Injector{Dir: p.RunDir(), Executable: exe, Env: hookServer.Env}
+	injector := &hooks.Injector{Dir: p.RunDir(), Executable: exe, Env: hookServer.Env, Pages: briefing.Pages}
 
 	terms := term.NewManager(scrollbackBytes, term.Callbacks{
 		Output: func(key string, offset int64, data []byte) {

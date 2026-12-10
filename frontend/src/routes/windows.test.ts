@@ -61,7 +61,7 @@ const topic: TopicView = {
 }
 const defaults: SettingsView = {
   reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
-  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true,
+  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true, briefing: true,
 }
 
 const greenhouse = (id: string, name: string, color: string): GreenhouseInfo => ({
