@@ -4,22 +4,27 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
-const { service, startNew } = vi.hoisted(() => ({
+const { service, startNew, focus, say, talk } = vi.hoisted(() => ({
   startNew: vi.fn(),
+  focus: vi.fn(),
+  say: vi.fn(async (_: string) => true),
+  talk: { revision: 1, items: [] as unknown[], live: '', cut: false, unreadable: false },
   service: { Update: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
     DoneForToday: vi.fn(async () => ({ next: '2026-12-14', horizon: 'week' })), SuggestFirst: vi.fn(async () => '2026-12-15'),
   },
 }))
-vi.mock('../api', () => ({ TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
+vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() } }))
+vi.mock('../api', () => ({ TerminalService: { Conversation: async () => talk }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
-    running: false, started: false, exitCode: 0, busy: false, error: '', element: document.createElement('div'),
-    mount() {}, fit() {}, focus() {}, sync: async () => {}, start: vi.fn(), startNew, stop: vi.fn(),
+    atPrompt: true, running: false, started: false, exitCode: 0, busy: false, error: '', element: document.createElement('div'),
+    mount() {}, fit() {}, focus, sync: async () => {}, start: vi.fn(), startNew, stop: vi.fn(), say, interrupt: vi.fn(() => true),
   }
   return { terminals: { get: () => terminal } }
 })
 
+import { terminals } from '../terminals.svelte'
 import Harness from './TopicPanel.harness.svelte'
 
 const topic = (p: Partial<TopicView>): TopicView => ({
@@ -76,6 +81,63 @@ it('resumes the conversation or starts a new one, after a question', () => {
   click('New session…')
   click('Start fresh')
   expect(startNew).toHaveBeenCalledOnce()
+})
+
+it('shows the conversation, and never what Claude writes as a page', async () => {
+  talk.items = [
+    { kind: 'you', text: 'Why <b>?', steps: null },
+    { kind: 'steps', text: '', steps: [{ tool: 'Bash', detail: 'ls', done: true, failed: false }] },
+    { kind: 'claude', text: '**Because**\n\n<img src=x onerror=alert(1)>\n\n![p](https://example.com/p.png) [bad](javascript:alert(1)) [good](https://example.com)\n\n| a |\n|---|\n| `x<y` |', steps: null },
+  ]
+  talk.live = 'Still *writing*'
+  const term = terminals.get('a')
+  term.atPrompt = true
+  term.running = true
+  panel = open(topic({ claudeState: 'running', helpers: 2 }))
+  await settle()
+  const list = document.querySelector('.talk')!
+  expect(list.querySelector('.you')?.textContent).toBe('Why <b>?')
+  expect(list.querySelector('summary')?.textContent).toBe('Ran 1 command')
+  expect(list.querySelector('strong')?.textContent).toBe('Because')
+  expect(list.querySelector('td code')?.textContent).toBe('x<y')
+  expect(list.querySelector('em')?.textContent).toBe('writing')
+  expect(list.querySelector('img')).toBeNull()
+  expect([...list.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://example.com'])
+  expect(list.textContent).toContain('Claude is working, with 2 helpers')
+
+  const field = list.querySelector('textarea')!
+  field.value = 'Go on'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  flushSync()
+  say.mockResolvedValueOnce(false)
+  click('Send')
+  await settle()
+  expect([field.value, list.textContent?.includes('Not sent')]).toEqual(['Go on', true]) // nothing is lost
+  click('Send')
+  await settle()
+  expect(say).toHaveBeenLastCalledWith('Go on')
+  expect([field.value, list.querySelector('.pending')?.textContent]).toEqual(['', 'Go on'])
+
+  // A question is answered in the terminal, which comes by itself.
+  panel.show(topic({ claudeState: 'waiting_input' }))
+  flushSync()
+  expect(document.querySelector('.talk')).toBeNull()
+  expect(focus).not.toHaveBeenCalled() // Enter, meant for a message, would accept it
+  click('Answer Claude')
+  await settle()
+  expect(focus).toHaveBeenCalled()
+  // The first key is not the whole answer.
+  term.atPrompt = false
+  panel.show(topic({ claudeState: 'running' }))
+  flushSync()
+  expect(document.querySelector('.talk')).toBeNull()
+  panel.show(topic({ claudeState: 'waiting_input' })) // another question
+  flushSync()
+  term.atPrompt = true
+  panel.show(topic({ claudeState: 'running' }))
+  flushSync()
+  expect(document.querySelector('.talk')).not.toBeNull()
+  term.running = false
 })
 
 const settle = async () => {

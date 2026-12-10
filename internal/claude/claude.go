@@ -299,6 +299,21 @@ func FindTranscript(configDir, sessionID string) Transcript {
 	return found
 }
 
+// TranscriptFile returns the file of a session, or "" when there is none. One
+// that holds a conversation is preferred.
+func TranscriptFile(configDir, sessionID string) string {
+	if !domain.IsID(sessionID) {
+		return ""
+	}
+	matches, _ := filepath.Glob(filepath.Join(configDir, "projects", "*", sessionID+".jsonl"))
+	for _, m := range matches {
+		if hasMessage(m) {
+			return m
+		}
+	}
+	return ""
+}
+
 // hasMessage reports whether a transcript holds a message, reading no further
 // than the first one. When in doubt (unreadable file, unknown format) it says
 // yes: a failed resume is visible, an abandoned conversation is not.

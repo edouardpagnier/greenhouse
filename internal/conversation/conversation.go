@@ -1,0 +1,214 @@
+package conversation
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/edouardpagnier/greenhouse/internal/domain"
+)
+
+// maxItems bounds what is shown of a long conversation.
+const maxItems = 300
+
+// View is a conversation as it is now.
+type View struct {
+	// Revision changes with the rest. Asked again with the same one, only
+	// Revision is filled.
+	Revision int64  `json:"revision"`
+	Items    []Item `json:"items"`
+	// Live is the message that Claude is writing, or "".
+	Live string `json:"live"`
+	// Cut when the beginning is left out.
+	Cut bool `json:"cut"`
+	// Unreadable when Claude Code's file is not understood.
+	Unreadable bool `json:"unreadable"`
+}
+
+// Service reads the conversations of topics.
+type Service struct {
+	// Session returns the id of the topic's Claude Code session, or "".
+	Session func(ctx context.Context, topicID string) (string, error)
+	// File returns where Claude Code keeps a session, or "".
+	File func(sessionID string) string
+
+	mu     sync.Mutex
+	last   int64
+	topics map[string]*topic
+}
+
+type topic struct {
+	session  string
+	path     string
+	offset   int64
+	parser   *parser
+	revision int64
+	live     live
+}
+
+type live struct {
+	id    string
+	parts map[int]string
+}
+
+func (l live) text() string {
+	var b strings.Builder
+	for i := 0; ; i++ {
+		part, ok := l.parts[i]
+		if !ok { // the others wait for it
+			return strings.TrimSpace(b.String())
+		}
+		b.WriteString(part)
+	}
+}
+
+// View returns the topic's conversation, if it is not at that revision.
+func (s *Service) View(ctx context.Context, topicID string, revision int64) (View, error) {
+	if !domain.IsID(topicID) {
+		return View{}, errors.New("invalid topic id")
+	}
+	id, err := s.Session(ctx, topicID)
+	if err != nil {
+		return View{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.topic(topicID)
+	if t.session != id {
+		if t.session != "" {
+			t.live = live{}
+		}
+		t.session, t.path = id, ""
+		s.reset(t)
+	}
+	if err := s.read(t); err != nil {
+		return View{}, err
+	}
+	if t.revision == revision {
+		return View{Revision: revision}, nil
+	}
+	v := View{Revision: t.revision, Live: t.writing(), Items: []Item{}, Unreadable: t.parser.messages > 3 && len(t.parser.items) == 0}
+	items := t.parser.items
+	if len(items) > maxItems {
+		items, v.Cut = items[len(items)-maxItems:], true
+	}
+	for _, i := range items {
+		i.Steps = slices.Clone(i.Steps)
+		v.Items = append(v.Items, i)
+	}
+	return v, nil
+}
+
+// Writing adds a part of the message that Claude is writing. Parts may come in
+// any order.
+func (s *Service) Writing(topicID string, m domain.LiveText) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.topic(topicID)
+	if t.live.id != m.MessageID {
+		t.live = live{id: m.MessageID, parts: map[int]string{}}
+	}
+	t.live.parts[m.Index] = m.Text
+	s.changed(t)
+}
+
+// Quiet forgets the message being written: another turn starts, or the session
+// ended.
+func (s *Service) Quiet(topicID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t := s.topic(topicID); t.live.id != "" {
+		t.live = live{}
+		s.changed(t)
+	}
+}
+
+// topic returns what is known of a topic. s.mu must be held, as below.
+func (s *Service) topic(id string) *topic {
+	if s.topics == nil {
+		s.topics = map[string]*topic{}
+	}
+	if s.topics[id] == nil {
+		s.topics[id] = &topic{}
+		s.reset(s.topics[id])
+	}
+	return s.topics[id]
+}
+
+func (s *Service) changed(t *topic) {
+	s.last++
+	t.revision = s.last
+}
+
+func (s *Service) reset(t *topic) {
+	t.offset, t.parser = 0, newParser()
+	s.changed(t)
+}
+
+// read takes in the lines added to the file.
+func (s *Service) read(t *topic) error {
+	if t.session == "" {
+		return nil
+	}
+	if t.path == "" {
+		if t.path = s.File(t.session); t.path == "" {
+			return nil // nothing said yet
+		}
+	}
+	f, err := os.Open(t.path)
+	if errors.Is(err, os.ErrNotExist) {
+		t.path = ""
+		s.reset(t)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() == t.offset {
+		return err
+	}
+	if info.Size() < t.offset {
+		s.reset(t)
+	}
+	if _, err := f.Seek(t.offset, io.SeekStart); err != nil {
+		return err
+	}
+	r := bufio.NewReaderSize(f, 1<<16)
+	for {
+		line, err := r.ReadBytes('\n')
+		if err == io.EOF {
+			break // a line being written is read next time
+		}
+		if err != nil {
+			return err
+		}
+		t.offset += int64(len(line))
+		t.parser.line(line)
+		s.changed(t)
+	}
+	return nil
+}
+
+// writing returns the message being written, unless it is already in the file.
+func (t *topic) writing() string {
+	text, seen := t.live.text(), 0
+	for _, i := range slices.Backward(t.parser.items) {
+		if i.Kind != Claude {
+			continue
+		}
+		if strings.HasPrefix(i.Text, text) {
+			return ""
+		}
+		if seen++; seen == 3 {
+			break
+		}
+	}
+	return text
+}

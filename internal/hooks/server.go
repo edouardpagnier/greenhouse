@@ -19,8 +19,9 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 )
 
-// maxBody bounds a request body. The relay sends a few hundred bytes.
-const maxBody = 64 << 10
+// maxBody bounds a request body. The relay sends a few hundred bytes, and at most
+// maxDelta of text, which takes more once encoded.
+const maxBody = 256 << 10
 
 // Handler receives what sessions report. The input is "" when only the helpers
 // changed.
@@ -37,6 +38,7 @@ type Briefer interface {
 // Server receives hook events on the loopback interface.
 type Server struct {
 	handle Handler
+	live   func(topicID string, t domain.LiveText)
 	brief  Briefer
 	log    *slog.Logger
 	secret [32]byte
@@ -46,12 +48,12 @@ type Server struct {
 }
 
 // Listen starts a server on a free port of 127.0.0.1, with a new secret.
-// The briefer may be nil.
-func Listen(h Handler, b Briefer, log *slog.Logger) (*Server, error) {
+// live receives what Claude is writing. It and the briefer may be nil.
+func Listen(h Handler, live func(string, domain.LiveText), b Briefer, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Server{handle: h, brief: b, log: log}
+	s := &Server{handle: h, live: live, brief: b, log: log}
 	if _, err := rand.Read(s.secret[:]); err != nil {
 		return nil, fmt.Errorf("generate hook token: %w", err)
 	}
@@ -128,6 +130,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if p.TopicID != topicID {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
+	}
+	if p.Event == "MessageDisplay" && p.AgentID == "" && p.MessageID != "" && p.Index >= 0 && s.live != nil {
+		s.live(topicID, domain.LiveText{MessageID: p.MessageID, Index: p.Index, Text: p.Delta})
 	}
 	in, ok := p.input()
 	if h := p.helpers(); p.Page == 0 && (ok || h.Started != "" || h.Stopped != "") {

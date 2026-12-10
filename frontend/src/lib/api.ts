@@ -26,6 +26,7 @@ export type {
   TranscriptionState,
 } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/desktop'
 
+export type { Item, Step, View as ConversationView } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/conversation'
 export type { Action, Minutes, Segment } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/domain'
 export type { Part } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/search'
 export type { Choice } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/transcribe'

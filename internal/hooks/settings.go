@@ -83,14 +83,16 @@ func settingsJSON(executable string, pages int) ([]byte, error) {
 		// The folder is shown above the terminal.
 		"env": map[string]string{"CLAUDE_CODE_HIDE_CWD": "1"},
 		"hooks": map[string][]hookGroup{
-			"SessionStart":     {{Hooks: start}},
-			"UserPromptSubmit": every,
-			"Stop":             every,
-			"StopFailure":      every,
-			"Notification":     {{Matcher: "permission_prompt|elicitation_dialog|elicitation_url_dialog", Hooks: run}},
-			"SessionEnd":       every,
-			"SubagentStart":    every,
-			"SubagentStop":     every,
+			"SessionStart":      {{Hooks: start}},
+			"UserPromptSubmit":  every,
+			"Stop":              every,
+			"StopFailure":       every,
+			"MessageDisplay":    every,
+			"PermissionRequest": every,
+			"Notification":      {{Matcher: "permission_prompt|elicitation_dialog|elicitation_url_dialog", Hooks: run}},
+			"SessionEnd":        every,
+			"SubagentStart":     every,
+			"SubagentStop":      every,
 		},
 	}, "", "  ")
 }

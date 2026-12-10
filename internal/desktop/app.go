@@ -21,6 +21,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/capture"
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/clock"
+	"github.com/edouardpagnier/greenhouse/internal/conversation"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/hooks"
@@ -87,9 +88,23 @@ func Run(assets fs.FS) error {
 	)
 	name := func(ctx context.Context) string { return userName(g.Prefs(ctx)) }
 	brief := &briefing.Service{Store: st, Enabled: func(ctx context.Context) bool { return g.Prefs(ctx).Briefing }, Name: name, Log: logger}
+	claudeDir := claude.ConfigDir(os.Environ())
+	talk := &conversation.Service{
+		Session: func(ctx context.Context, topicID string) (string, error) {
+			t, err := g.Get(ctx, topicID)
+			if err != nil || t.ClaudeSessionID == nil {
+				return "", err
+			}
+			return *t.ClaudeSessionID, nil
+		},
+		File: func(id string) string { return claude.TranscriptFile(claudeDir, id) },
+	}
 	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers) {
+		if in == domain.InputPrompt || in == domain.InputSessionStart {
+			talk.Quiet(topicID)
+		}
 		sessions.HookEvent(ctx, topicID, in, h)
-	}, brief, logger)
+	}, talk.Writing, brief, logger)
 	if err != nil {
 		return err
 	}
@@ -108,6 +123,7 @@ func Run(assets fs.FS) error {
 		},
 		Exit: func(key string, code int) {
 			sessions.Exited(ctx, key)
+			talk.Quiet(key)
 			if shell != nil {
 				shell.app.Event.Emit(EventTermExit, TermExit{TopicID: key, Code: code})
 			}
@@ -119,7 +135,6 @@ func Run(assets fs.FS) error {
 		logger.Warn("write the theme of the sessions", "err", err)
 		launcher.PluginDir = ""
 	}
-	claudeDir := claude.ConfigDir(os.Environ())
 	sessions = session.New(session.Config{
 		Garden:    g,
 		Terminals: terms,
@@ -183,7 +198,7 @@ func Run(assets fs.FS) error {
 
 	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer}
 	meetings := &MeetingService{garden: g, recorder: recorder, transcriber: transcriber, minutes: writer, pub: pub}
-	terminals := &TerminalService{sessions: sessions}
+	terminals := &TerminalService{sessions: sessions, talk: talk}
 	appSvc := &AppService{}
 	settings := &SettingsService{garden: g, log: logger}
 

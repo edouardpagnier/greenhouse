@@ -25,6 +25,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 15 | Meetings: telling voices apart | Waiting for recordings to try it on |
 | 16 | Morning review | **Done**, before step 15 |
 | 17 | New look and layout | **Done** |
+| 18 | Claude looks after the topic | **Done** |
+| 19 | The session as a conversation | **Part 1 done**. Part 2: permission buttons |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -509,6 +511,38 @@ Part 4:
   to undo or seen by others, which is an instruction and not a barrier.
 - Tried with Claude Code 2.1.341: a short question, long work handed over, a question
   meanwhile, a permission refused, helpers stopped by hand.
+
+### Step 19: the session as a conversation
+
+Part 1 (done):
+
+- `internal/conversation` reads the session's file as it grows: messages, Claude's in
+  Markdown, and what it did in one line that opens. The terminal stays underneath, at its
+  size, and runs the session as before. The view is dark in both appearances.
+- The file only gets complete messages. The `MessageDisplay` hook gives the text being
+  written. The relay prints nothing for it: an output would replace the text on screen.
+- `PermissionRequest` tells at once that Claude asks; the notification takes 6 s. If a
+  hook of the user answers it, the topic still shows as asking until the turn ends.
+- The terminal comes by itself for a question, and stays until Claude Code takes messages
+  again (`promptbox.ts`): the first key is not the whole answer. It never takes the
+  keyboard by itself.
+- Messages are typed in the terminal, in small pastes: Claude Code marks a long paste as
+  text that the user did not write.
+- **Trade-offs**:
+  - Enter is only sent while the box for messages is on screen and holds the text, since
+    elsewhere it could accept a permission. A question that replaces the box in the
+    instant between that check and the key would still get it.
+  - The text Claude writes now goes through the local hook server. It is kept in memory,
+    never in logs or `events`. Any process of the session can send some, as it holds the
+    token: it would show as Claude's until the next turn.
+  - Claude's text never becomes HTML (`Markdown.svelte` draws the tokens of `marked`), no
+    image is loaded, and only http(s) links open, in the browser.
+  - The format of the file and the look of the box are internal to Claude Code. If they
+    change, the view says so or refuses to send, and the terminal remains.
+- Tried with Claude Code 2.1.341: several lines, a long message, a message while Claude
+  works, two questions in a row, a permission refused.
+
+Part 2: *Allow once* and *Refuse* in the conversation.
 
 ## Decisions
 

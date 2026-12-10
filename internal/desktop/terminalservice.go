@@ -6,6 +6,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/edouardpagnier/greenhouse/internal/conversation"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/term"
 )
@@ -54,6 +55,7 @@ func toTermState(s term.Snapshot) TermState {
 // TerminalService exposes the topics' Claude Code terminals.
 type TerminalService struct {
 	sessions *session.Service
+	talk     *conversation.Service
 }
 
 // maxTermSize bounds sizes sent by the frontend.
@@ -76,6 +78,12 @@ func (s *TerminalService) OpenNew(ctx context.Context, topicID string, cols, row
 	}
 	snap, err := s.sessions.OpenNew(ctx, topicID, uint16(cols), uint16(rows))
 	return toTermState(snap), err
+}
+
+// Conversation returns what was said in the topic's session, if it changed since
+// that revision.
+func (s *TerminalService) Conversation(ctx context.Context, topicID string, revision int64) (conversation.View, error) {
+	return s.talk.View(ctx, topicID, revision)
 }
 
 // Attach returns the terminal's state without starting anything.

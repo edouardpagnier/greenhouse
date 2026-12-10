@@ -26,6 +26,13 @@ type Helpers struct {
 	Known   bool
 }
 
+// LiveText is a part of a message that Claude is writing.
+type LiveText struct {
+	MessageID string
+	Index     int
+	Text      string
+}
+
 // NextClaudeState is the state machine behind buds. foreground tells whether
 // the user is looking at the topic: what finishes under their eyes is
 // already read.

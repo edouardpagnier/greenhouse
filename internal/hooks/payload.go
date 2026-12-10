@@ -19,9 +19,10 @@ const (
 // Subcommand is the argument that makes the greenhouse binary act as a relay.
 const Subcommand = "hook"
 
-// Payload is what the relay sends. Claude Code's hook input also holds
-// prompts and answers: they are not listed here, so they never leave the
-// relay.
+// Payload is what the relay sends. Claude Code's hook input also holds prompts,
+// answers and what tools are used on: they are not listed here, so they never
+// leave the relay. The one exception is the text Claude is writing, which the
+// app shows.
 type Payload struct {
 	TopicID          string `json:"topic_id"`
 	Event            string `json:"hook_event_name"`
@@ -33,6 +34,10 @@ type Payload struct {
 	AgentType string `json:"agent_type,omitempty"`
 	// Tasks are still at work when Claude finishes its turn (Stop).
 	Tasks []task `json:"background_tasks,omitempty"`
+	// The message being written (MessageDisplay).
+	MessageID string `json:"message_id,omitempty"`
+	Index     int    `json:"index,omitempty"`
+	Delta     string `json:"delta,omitempty"`
 	// Page of the briefing to return. Only page 0 reports the event.
 	Page int `json:"greenhouse_page,omitempty"`
 }
@@ -85,6 +90,8 @@ func (p Payload) input() (in domain.ClaudeInput, ok bool) {
 		return domain.InputPrompt, true
 	case "Stop", "StopFailure": // StopFailure replaces Stop on API errors
 		return domain.InputStop, true
+	case "PermissionRequest": // the notification only comes after some seconds
+		return domain.InputNeedsAnswer, true
 	case "Notification":
 		switch p.NotificationType {
 		case "permission_prompt", "elicitation_dialog", "elicitation_url_dialog":

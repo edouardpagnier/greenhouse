@@ -64,14 +64,25 @@ Each topic has its own Claude Code session, run in a terminal inside the app:
 - a new scratch folder is a new workspace for Claude Code, which asks once
   whether you trust it.
 
+### Conversation
+
+The session is shown as a conversation, with a place to write to Claude. The terminal is
+still there, underneath: *Terminal* shows it, and it comes by itself when Claude asks a
+question or a permission. Click *Answer Claude*, or the terminal, to answer. Commands
+that start with `/` or `!` also show the terminal.
+
+The conversation is read from the file where Claude Code keeps the session. Its format
+may change with a new version: the terminal always works.
+
 ### Buds
 
 Greenhouse starts each session with a few extra
 [hooks](https://code.claude.com/docs/en/hooks), through a generated
 `--settings` file that adds to your own. They run `greenhouse hook`, which
-tells the app when Claude starts working, finishes or needs an answer. Only
-the kind of event is sent, never your prompts or Claude's answers. If your
-Claude Code settings disable hooks, sessions still work, without buds.
+tells the app when Claude starts working, finishes or needs an answer, and the
+text Claude is writing, to show it as it comes. That text stays on this Mac, in
+memory; your prompts and what tools are used on are not sent. If your Claude Code
+settings disable hooks, sessions still work, without buds.
 
 ### Helpers
 
@@ -188,6 +199,7 @@ internal/paths        data, scratch and runtime directories
 internal/term         pseudo-terminals (creack/pty) with a bounded scrollback
 internal/briefing     what a session is told about its topic
 internal/claude       Claude Code command line, environment and session lookup
+internal/conversation reads a session's file, and what Claude is writing
 internal/hooks        hook settings, `greenhouse hook` relay and local server
 internal/session      starts or resumes a topic's session; typing tends the topic
 internal/desktop      Wails glue: windows, menu bar icon, services (the only package that imports Wails)

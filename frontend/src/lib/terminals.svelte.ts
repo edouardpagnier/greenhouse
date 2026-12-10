@@ -8,6 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { Browser, Clipboard, Events } from '@wailsio/runtime'
 import { TerminalService, EVENT_TERM_DATA, EVENT_TERM_EXIT, type TermState } from './api'
+import { pasteable, pastes, promptBox } from './promptbox'
 import { fromBase64, InputQueue, newPart, toBase64 } from './termstream'
 
 /** The pane is dark in both appearances: --pane in app.css. */
@@ -27,6 +28,8 @@ const currentTheme = (): ITheme => {
   return { ...colours, background, cursorAccent: background }
 }
 
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
 export class TopicTerminal {
   readonly topicId: string
   readonly element: HTMLDivElement
@@ -36,6 +39,8 @@ export class TopicTerminal {
   exitCode = $state(0)
   busy = $state(false)
   error = $state('')
+  /** Claude Code shows the box where it takes messages, not a question or a menu. */
+  atPrompt = $state(false)
 
   #term: Terminal
   #fit = new FitAddon()
@@ -46,6 +51,7 @@ export class TopicTerminal {
   #input: InputQueue
   #resizeTimer: ReturnType<typeof setTimeout> | undefined
   #lastSize = ''
+  #lookTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(topicId: string) {
     this.topicId = topicId
@@ -71,6 +77,7 @@ export class TopicTerminal {
     this.#term.loadAddon(new WebLinksAddon((_e, uri) => void Browser.OpenURL(uri)))
     this.#input = new InputQueue((text) => TerminalService.Input(this.topicId, text))
     this.#term.onData((d) => this.#input.push(d))
+    this.#term.onWriteParsed(() => this.#look())
     this.#term.onBinary((d) => {
       const b = new Uint8Array(d.length)
       for (let i = 0; i < d.length; i++) b[i] = d.charCodeAt(i) & 0xff
@@ -168,6 +175,44 @@ export class TopicTerminal {
     this.#synced = true
     this.#pending = []
     if (wasRunning) await this.start()
+  }
+
+  /**
+   * Sends a message to Claude, as if typed in the terminal. Enter is pressed only
+   * while the box for messages is on screen: elsewhere it could accept something.
+   * Returns false when the message is not sent; it may then be in the box.
+   */
+  async say(message: string): Promise<boolean> {
+    const text = pasteable(message)
+    if (!text || !this.running || !promptBox(this.#term.buffer.active)?.empty) return false
+    this.#input.push(pastes(text))
+    if (!(await this.#until(() => promptBox(this.#term.buffer.active)?.empty === false))) return false
+    await pause(80) // the end of a long text
+    if (promptBox(this.#term.buffer.active)?.empty !== false) return false
+    this.#input.push('\r')
+    return this.#until(() => promptBox(this.#term.buffer.active)?.empty !== false)
+  }
+
+  /** Stops what Claude is doing. Returns false when the terminal shows something else. */
+  interrupt(): boolean {
+    if (!this.running || !promptBox(this.#term.buffer.active)) return false
+    this.#input.push('\x1b')
+    return true
+  }
+
+  #look(): void {
+    this.#lookTimer ??= setTimeout(() => {
+      this.#lookTimer = undefined
+      this.atPrompt = this.running && !!promptBox(this.#term.buffer.active)
+    }, 250)
+  }
+
+  async #until(done: () => boolean): Promise<boolean> {
+    for (let i = 0; i < 60; i++) {
+      if (done()) return true
+      await pause(50)
+    }
+    return false
   }
 
   focus(): void {

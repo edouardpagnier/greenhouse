@@ -291,7 +291,7 @@
 
   {#if active}
     <div class="pane">
-      <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} {folder} />
+      <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} claudeState={topic.claudeState} helpers={topic.helpers} {folder} />
       {#if choosingFolder}
         <div class="choose" role="dialog" aria-label="Folder">
           <p>Claude works in {topic.folder ? '' : 'a folder of its own, made for this topic.'}</p>

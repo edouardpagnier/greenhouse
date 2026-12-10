@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/edouardpagnier/greenhouse/internal/claude"
@@ -19,6 +20,9 @@ const RelayTimeout = 2 * time.Second
 
 // maxInput bounds the hook input, which includes the prompt or the answer.
 const maxInput = 32 << 20
+
+// maxDelta bounds the text forwarded at once.
+const maxDelta = 32 << 10
 
 // maxAnswer bounds what the app returns.
 const maxAnswer = 256 << 10
@@ -60,6 +64,11 @@ func relay(ctx context.Context, page int, stdin io.Reader, getenv func(string) s
 		return nil
 	}
 	p.TopicID, p.Page = topicID, page
+	if p.Event != "MessageDisplay" || p.AgentID != "" {
+		p.Delta = ""
+	} else if len(p.Delta) > maxDelta {
+		p.Delta = strings.ToValidUTF8(p.Delta[:maxDelta], "")
+	}
 	body, err := json.Marshal(p)
 	if err != nil {
 		return nil

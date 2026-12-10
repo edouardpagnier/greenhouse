@@ -33,7 +33,10 @@ func (fakeBriefer) Start(_ context.Context, id string, page int) string {
 }
 func (fakeBriefer) Changes(context.Context, string) string { return "" }
 
-var last domain.Helpers
+var (
+	last domain.Helpers
+	text domain.LiveText
+)
 
 func listen(t *testing.T) (*Server, chan got) {
 	t.Helper()
@@ -41,7 +44,7 @@ func listen(t *testing.T) (*Server, chan got) {
 	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput, h domain.Helpers) {
 		ch <- got{id, in}
 		last = h
-	}, fakeBriefer{}, nil)
+	}, func(_ string, l domain.LiveText) { text = l }, fakeBriefer{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +73,7 @@ func TestRelayToServer(t *testing.T) {
 		{`{"hook_event_name":"UserPromptSubmit","prompt":"` + big + `"}`, domain.InputPrompt},
 		{`{"hook_event_name":"Stop","last_assistant_message":"hi"}`, domain.InputStop},
 		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, domain.InputStop},
+		{`{"hook_event_name":"PermissionRequest","tool_name":"Bash"}`, domain.InputNeedsAnswer},
 		{`{"hook_event_name":"Notification","notification_type":"permission_prompt"}`, domain.InputNeedsAnswer},
 		{`{"hook_event_name":"Notification","notification_type":"elicitation_dialog"}`, domain.InputNeedsAnswer},
 		{`{"hook_event_name":"Notification","notification_type":"idle_prompt"}`, ""},
@@ -88,6 +92,23 @@ func TestRelayToServer(t *testing.T) {
 			if c.want != "" {
 				t.Errorf("%.80s: nothing received", c.stdin)
 			}
+		}
+	}
+}
+
+func TestRelayReportsWhatClaudeWrites(t *testing.T) {
+	s, _ := listen(t)
+	for stdin, want := range map[string]domain.LiveText{
+		`{"hook_event_name":"MessageDisplay","message_id":"m","index":1,"delta":"Hello.\n"}`:                    {MessageID: "m", Index: 1, Text: "Hello.\n"},
+		`{"hook_event_name":"MessageDisplay","message_id":"m","delta":"` + strings.Repeat("é", maxDelta) + `"}`: {MessageID: "m", Text: strings.Repeat("é", maxDelta/2)},
+		`{"hook_event_name":"MessageDisplay","message_id":"m","agent_id":"a","delta":"From a helper"}`:          {},
+		`{"hook_event_name":"Stop","message_id":"m","delta":"Not shown"}`:                                       {},
+	} {
+		text = domain.LiveText{}
+		var out strings.Builder
+		Relay(nil, strings.NewReader(stdin), &out, envOf(s), RelayTimeout)
+		if text != want || out.Len() > 0 { // an output would replace the text on screen
+			t.Errorf("%.90s: %.50v %q", stdin, text, out.String())
 		}
 	}
 }
@@ -217,7 +238,7 @@ func TestSettingsFile(t *testing.T) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)
 	}
-	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "SessionEnd", "SubagentStart", "SubagentStop"} {
+	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "SessionEnd", "SubagentStart", "SubagentStop", "MessageDisplay", "PermissionRequest"} {
 		g := s.Hooks[ev]
 		want := 1
 		if ev == "SessionStart" {
