@@ -27,6 +27,9 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 17 | New look and layout | **Done** |
 | 18 | Claude looks after the topic | **Done** |
 | 19 | The session as a conversation | **Part 1 done**, with push to talk. Part 2: permission buttons |
+| 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | Planned |
+| 21 | Files of a topic: kept from every session, in a tab of the topic | Planned |
+| 22 | Focus: Claude suggests the topic to tackle now | Planned |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -577,6 +580,35 @@ Push to talk (done):
   topic shown. Neither audio nor text is logged.
 
 Part 2: *Allow once* and *Refuse* in the conversation.
+
+## Steps 20 to 22 (asked for, not started)
+
+### Step 20: greenhouse of a topic
+
+- On the topic screen, the greenhouse shows as the coloured dot and name used in the lists
+  of topics, instead of the drop-down list, which looks rough.
+- A click on it offers the other greenhouses, and moves the topic to the one chosen.
+
+### Step 21: files of a topic
+
+- Every file created during the topic's Claude sessions is kept and listed in a tab of the
+  topic screen, also when no folder was chosen and Claude wrote to a temporary folder.
+- They stay after *End session* and a new session: the files of earlier sessions are still
+  there.
+- A cross at the top right of a file removes it from the topic.
+- To decide: files of temporary folders must be copied into Greenhouse's data (private,
+  0600, out of a chosen folder that may be shared), since the system empties those folders;
+  files of the topic's own folder can stay where they are. A size limit, and what the cross
+  deletes (the copy, or the file itself), to settle before building.
+
+### Step 22: focus
+
+- A button on the Day screen. Claude, given the day (topics planned, due dates, what is
+  late, meetings, what each topic is waiting for), suggests one topic to tackle now, and
+  why, in a sentence or two; one click opens it.
+- To decide: whether it may suggest another one when the user says no, and whether it runs
+  on a short one-off call like the minutes, rather than in a topic's session. Not to be
+  confused with the quiet hours of the reminders (step 5).
 
 ## Decisions
 
