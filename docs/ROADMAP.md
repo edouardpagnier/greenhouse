@@ -344,7 +344,8 @@ What exists:
   example sentence makes it punctuate French.
 - Timestamped paragraphs, *You* and *Others* (or *Room*), editable, copied in
   one click. Kept in the database.
-- Audio is deleted once the transcript is saved. It is kept when the
+- Audio is deleted once the transcript is saved. A setting, off by default, keeps
+  it (added to try step 15); turning it off deletes what was kept. Audio is also kept when the
   transcription fails, is cancelled or finds nothing. A meeting transcribed in
   the wrong language cannot be transcribed again.
 

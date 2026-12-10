@@ -81,7 +81,7 @@ const untouched = { hasAudio: true, hasTranscript: false, engine: '', language: 
 const calm = { meetingId: '', step: '', progress: 0, revision: 0, downloadFailed: '' }
 const options = {
   engines: { whisper: ['auto', 'fr', 'en'], system: ['fr', 'en'] }, downloadMB: 575,
-  choice: { language: 'fr', engines: { auto: 'whisper', fr: 'system', en: 'whisper' }, allowDownload: false },
+  choice: { language: 'fr', engines: { auto: 'whisper', fr: 'system', en: 'whisper' }, allowDownload: false, keepAudio: false },
 }
 const live: MeetingState = { ...idle, recording: true, id: 'm1', topicId: 'a', topicTitle: 'Fix the DNS', mode: 'call', elapsedMs: 65_000, micLevel: 0.1 }
 
@@ -505,6 +505,9 @@ it('sets how meetings are transcribed', async () => {
   expect(backend.TranscriptService.SaveChoice).toHaveBeenLastCalledWith({
     ...options.choice, engines: { ...options.choice.engines, en: 'system' },
   })
+  document.body.querySelectorAll('label').forEach((l) => l.textContent!.includes('Keep the audio') && l.querySelector('input')!.click())
+  await settle()
+  expect(backend.TranscriptService.SaveChoice).toHaveBeenLastCalledWith({ ...options.choice, keepAudio: true })
   await click('Download (575 MB)')
   expect(backend.TranscriptService.Download).toHaveBeenCalled()
   expect(document.body.textContent).toContain('Each transcript is sent to Anthropic')

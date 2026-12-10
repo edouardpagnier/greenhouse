@@ -40,6 +40,8 @@ type Choice struct {
 	Engines map[string]string `json:"engines"`
 	// AllowDownload is true once the user agreed to download Whisper's model.
 	AllowDownload bool `json:"allowDownload"`
+	// KeepAudio keeps the audio of transcribed meetings, until it is turned off.
+	KeepAudio bool `json:"keepAudio"`
 }
 
 // State describes what is in progress.
@@ -146,9 +148,15 @@ func (s *Service) SaveChoice(ctx context.Context, c Choice) error {
 			return errors.New("this language cannot be transcribed with this engine")
 		}
 	}
-	c.AllowDownload = s.Choice(ctx).AllowDownload
+	before := s.Choice(ctx)
+	c.AllowDownload = before.AllowDownload
 	if err := s.Store.SetSetting(ctx, choiceKey, c); err != nil {
 		return err
+	}
+	if before.KeepAudio && !c.KeepAudio {
+		if err := s.deleteTranscribed(ctx); err != nil {
+			return err
+		}
 	}
 	s.changed() // what waited for Whisper may go on with another engine
 	return nil
@@ -353,14 +361,21 @@ func (s *Service) work(parent context.Context, meetingID, step string, do func(c
 }
 
 // Clean deletes what a crash or an error left: temporary files, and the audio
-// of transcribed meetings. Before Run.
+// of transcribed meetings unless the user keeps it. Before Run.
 func (s *Service) Clean(ctx context.Context) error {
 	left, err := filepath.Glob(filepath.Join(s.Paths.MeetingsRoot(), "*", "*", workPrefix+"*"))
 	for _, dir := range left {
 		err = errors.Join(err, os.RemoveAll(dir))
 	}
-	ms, listErr := s.Store.ListMeetings(ctx, "")
-	err = errors.Join(err, listErr)
+	if s.Choice(ctx).KeepAudio {
+		return err
+	}
+	return errors.Join(err, s.deleteTranscribed(ctx))
+}
+
+// deleteTranscribed deletes the audio of transcribed meetings.
+func (s *Service) deleteTranscribed(ctx context.Context) error {
+	ms, err := s.Store.ListMeetings(ctx, "")
 	for _, m := range ms {
 		if m.HasTranscript && m.HasAudio {
 			err = errors.Join(err, s.deleteAudio(ctx, m))
@@ -452,7 +467,9 @@ func (s *Service) transcribe(ctx context.Context, m domain.Meeting, c Choice) er
 		return err
 	}
 	s.Log.Info("meeting transcribed", "engine", engineID, "language", language, "segments", len(segments))
-	if err := s.deleteAudio(context.Background(), m); err != nil {
+	if s.Choice(context.Background()).KeepAudio { // asked now: it may have changed meanwhile
+		s.Log.Info("audio kept")
+	} else if err := s.deleteAudio(context.Background(), m); err != nil {
 		s.Log.Error("delete the audio, Clean will try again", "err", err)
 	}
 	s.Transcribed(m.ID)

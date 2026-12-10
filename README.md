@@ -69,7 +69,7 @@ stays on your Mac, in Greenhouse's data folder. Tell the participants first:
 recording without their agreement is illegal in many countries.
 
 When you stop, the recording is transcribed on your Mac, in French or English,
-then the audio is deleted. The settings choose the language and the engine:
+then the audio is deleted, unless you choose to keep it. The settings choose the language and the engine:
 Whisper, which first downloads its model (574 MB), or the speech recognition of
 macOS 26. The arrow next to *Stop* chooses another language for one meeting.
 

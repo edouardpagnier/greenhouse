@@ -408,6 +408,40 @@ func TestClean(t *testing.T) {
 	}
 }
 
+func TestKeepAudioUntilTurnedOff(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	dir, _ := s.Paths.MeetingDir(m.TopicID, m.ID)
+	c := s.Choice(ctx)
+	c.KeepAudio = true
+	if err := s.SaveChoice(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	defer start(s)()
+	s.Queue(ctx, m, "")
+	eventually(t, "transcript", func() bool { return s.State().Step == "" && s.get(t, m.ID).HasTranscript })
+	if err := s.Clean(ctx); err != nil { // the next launch
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 2 || !s.get(t, m.ID).HasAudio {
+		t.Errorf("%v", left)
+	}
+	waiting := domain.Meeting{ID: domain.NewID(), TopicID: m.TopicID, Mode: m.Mode, Status: m.Status, StartedAt: m.StartedAt}
+	if err := s.Store.SaveMeeting(ctx, waiting); err != nil {
+		t.Fatal(err)
+	}
+	c.KeepAudio = false
+	if err := s.SaveChoice(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) || s.get(t, m.ID).HasAudio {
+		t.Error("audio left")
+	}
+	if !s.get(t, waiting.ID).HasAudio {
+		t.Error("audio that is not transcribed yet was deleted")
+	}
+}
+
 func TestChoice(t *testing.T) {
 	s, _, _ := newService(t)
 	ctx := context.Background()

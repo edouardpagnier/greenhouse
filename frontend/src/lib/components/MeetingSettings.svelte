@@ -34,8 +34,7 @@
 <section>
   <h3>Meetings</h3>
   <p class="hint">
-    Transcribed on this Mac as soon as you stop recording, then the audio is deleted. The arrow next to Stop chooses
-    another language.
+    Transcribed on this Mac as soon as you stop recording. The arrow next to Stop chooses another language.
   </p>
   {#if options && languages.length}
     <label class="row">
@@ -71,6 +70,15 @@
       {#if options.downloadMB}<p class="hint">From huggingface.co, once.</p>{/if}
       {#if live?.downloadFailed}<p class="error" role="alert">{live.downloadFailed}</p>{/if}
     {/if}
+    <label class="row">
+      <span>Keep the audio once transcribed</span>
+      <input type="checkbox" checked={options.choice.keepAudio} onchange={(e) => save({ keepAudio: e.currentTarget.checked })} />
+    </label>
+    <p class="hint">
+      {options.choice.keepAudio
+        ? 'It stays on this Mac. Turning this off deletes the audio of every transcribed meeting.'
+        : 'The audio of a meeting is deleted as soon as its transcript is ready.'}
+    </p>
   {:else if options}
     <p class="hint">No speech recognition is available in this build of Greenhouse.</p>
   {/if}
