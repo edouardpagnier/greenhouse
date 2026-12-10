@@ -24,7 +24,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 14 | Claude knows its topic: title, due date, notes, minutes | **Done** |
 | 15 | Meetings: telling voices apart | Waiting for recordings to try it on |
 | 16 | Morning review | **Done**, before step 15 |
-| 17 | New look and layout | To explore together, no specification yet |
+| 17 | New look and layout | In progress: part 1 of 4 done |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -42,10 +42,9 @@ Each topic is a plant with its own Claude Code session.
 - **Vigor = recent attention**: time since `last_user_activity_at` relative to
   the horizon's delay. Continuous scale from upright and green to pale, then
   drooping, then dropping leaves. Floor at **0.15**: a plant never dies.
-  Snoozed topics do not lose vigor.
+  Topics planned for a later day do not lose vigor.
 - Size and vigor are computed by pure, tested functions, never stored.
-- UI vocabulary: Plant, Water/Tend, Bud, Wilting, Snoozed, Harvest, Herbarium.
-  (The code and the database say `dormant` for snoozed.)
+- UI vocabulary: Plant, Water/Tend, Bud, Wilting, Next, Harvest, Herbarium.
 - Tone: never guilt-inducing. No alarming red, no dead plant.
 
 ## Step 1: skeleton (done)
@@ -428,7 +427,29 @@ What exists:
 
 ### Step 17: new look and layout
 
-- Explored together with mock-ups before any code.
+- Explored together with mock-ups before any code. Chosen: today's topics in large
+  on the left, with what each one waits for, and what is further away in a green
+  tray on the right. The left side zooms out to a week or a month.
+- In four parts, the app being usable after each:
+  1. **Next and *Done for today*** (done);
+  2. the new home for the day, with the tray, the new colours and the dark theme.
+     It replaces the review of step 16, which stays until then;
+  3. the week and the month, with drag and drop;
+  4. the topic screen and the menu bar window.
+
+Part 1:
+
+- `internal/domain/next.go`, pure. The next time is a day (`next_date`) or a
+  horizon. The due date no longer places a topic.
+- It replaces snoozing. Topics that were snoozed come back on the day they were to
+  wake up. `dormant_until` only silences reminders, for 30 minutes or an hour, from
+  a notification.
+- *Done for today* is only for the topics of the day, and what the user chose stands:
+  a topic for this week that came back for a question goes back to this week.
+- Suggested day: half of the time left before the due date, or a week without one.
+  First look at a topic: within 5 days. On weekdays, or the greenhouse's own days.
+- A topic comes back before its day two days before it is due, on the due date, for
+  news from Claude and for minutes to read, unless the user planned it knowing that.
 
 ## Decisions
 
@@ -449,8 +470,8 @@ What exists:
 - **Scratch folders** (`~/Library/Application Support/Greenhouse/scratch/<id>/`)
   are trusted once by the user in Claude Code's own dialog. Greenhouse never
   writes to Claude Code's global configuration to skip it.
-- **Resting** does not cost vigor: a snoozed plant is at full vigor, and the
-  clock restarts when it wakes up. Snoozing or waking a topic tends it.
+- **Resting** does not cost vigor: a plant planned for a later day is at full
+  vigor, and the clock starts at 9:00 that day. Planning a topic tends it.
 - **English only**: dates and what macOS draws (calendar, dialogs) are forced
   to English (`en-GB`), whatever the system language.
 - **Default shortcut** is ⌥⇧Space, not ⌥⌘Space as first planned: macOS uses

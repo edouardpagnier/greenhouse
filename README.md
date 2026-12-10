@@ -16,13 +16,25 @@ Each topic is a plant:
   aside slowly pales and droops. It perks up again as soon as you come back to it.
   It never dies.
 - **A bud** appears when Claude has finished or is waiting for your answer.
-- **Snoozed** topics rest until the time you chose; **harvested** topics go to the
-  **herbarium**.
+- **Harvested** topics go to the **herbarium**.
 
 > Status: early development. The app skeleton (menu bar, local storage, topic
 > lifecycle), the per-topic Claude Code terminal, the buds, the generated
 > plants and the reminders are in place, as well as quick planting and
 > settings.
+
+## Next and due
+
+A topic has two dates that do not mix:
+
+- **Next** is the next time you work on it: a day, or just this week, this month
+  or someday. This is what places the topic. It rests until that day.
+- **Due** is its deadline.
+
+*Done for today*, on the topics of the day, proposes the next one: half of the
+time left before the deadline, so more and more often, or a week later without
+one. It avoids weekends, or follows the days of the greenhouse. You can change it. Whatever you planned, a topic comes
+back two days before its deadline, and when Claude has something new for you.
 
 ## Claude Code sessions
 
@@ -96,8 +108,9 @@ Greenhouse notifies you when Claude waits for an answer, when its work has
 been sitting unseen for 10 minutes, and when an urgent topic wilts (planned
 for today, or with a due date that is close or past). Several topics make one
 notification, the same state is never notified twice, and nothing is sent
-between 22:00 and 08:00. Delays and quiet hours can be changed in the settings. Snooze a topic from the notification or from its
-panel.
+between 22:00 and 08:00. Delays and quiet hours can be changed
+in the settings. From a notification, you can ask for another reminder later or
+leave the topic for tomorrow.
 
 ## Morning review
 
@@ -152,7 +165,7 @@ notarized for distribution: see
 main.go               entry point (subcommands are dispatched before the app starts)
 internal/clock        injectable time source
 internal/domain       core types (topic, horizon, Claude state), pure
-internal/garden       topic lifecycle: plant, tend, snooze, harvest, purge
+internal/garden       topic lifecycle: plant, tend, plan, harvest, purge
 internal/plant        size (age) and vigor (attention) of a topic's plant, pure
 internal/prefs        user preferences and their defaults
 internal/remind       when to send a reminder, and the scheduler
