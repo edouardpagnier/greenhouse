@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -23,6 +24,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/hooks"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
+	"github.com/edouardpagnier/greenhouse/internal/minutes"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
 	"github.com/edouardpagnier/greenhouse/internal/remind"
 	"github.com/edouardpagnier/greenhouse/internal/session"
@@ -141,16 +143,32 @@ func Run(assets fs.FS) error {
 		}
 	}
 
+	writer := minutes.New(st, &minutes.Claude{Launcher: launcher, Dir: p.RunDir()}, logger)
+	writer.Changed = func() {
+		if shell != nil {
+			shell.app.Event.Emit(EventMinutes, MinutesState(writer.State()))
+			shell.TopicsChanged() // new minutes make a bud
+		}
+	}
+	transcriber.Transcribed = func(meetingID string) {
+		if !g.Prefs(ctx).Minutes {
+			return
+		}
+		if err := writer.Queue(ctx, meetingID); err != nil {
+			logger.Error("queue the minutes", "err", err)
+		}
+	}
+
 	recorder.Recorded = func(m domain.Meeting, language string) {
 		if err := transcriber.Queue(ctx, m, language); err != nil {
 			logger.Error("queue the transcription", "err", err)
 		}
 	}
-	transcribing, stopTranscribing := context.WithCancel(ctx)
-	transcribed := make(chan struct{})
+	working, stopWorking := context.WithCancel(ctx)
+	var background sync.WaitGroup
 
-	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber}
-	meetings := &MeetingService{garden: g, recorder: recorder, transcriber: transcriber}
+	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer}
+	meetings := &MeetingService{garden: g, recorder: recorder, transcriber: transcriber, minutes: writer, pub: pub}
 	terminals := &TerminalService{sessions: sessions}
 	appSvc := &AppService{}
 	settings := &SettingsService{garden: g, log: logger}
@@ -165,8 +183,9 @@ func Run(assets fs.FS) error {
 			application.NewService(terminals),
 			application.NewService(appSvc),
 			application.NewService(settings),
-			application.NewService(&GreenhouseService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber}),
+			application.NewService(&GreenhouseService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer}),
 			application.NewService(meetings),
+			application.NewService(&MinutesService{store: st, writer: writer, pub: pub}),
 			application.NewService(&TranscriptService{recorder: recorder, transcriber: transcriber}),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
@@ -181,8 +200,8 @@ func Run(assets fs.FS) error {
 		// stored by Claude Code and resume on the next open.
 		OnShutdown: func() {
 			recorder.Close()
-			stopTranscribing() // goes on with the next launch
-			<-transcribed
+			stopWorking() // goes on with the next launch
+			background.Wait()
 			terms.StopAll(2 * time.Second)
 		},
 		ShouldQuit: func() bool { return confirmQuit(terms.RunningCount(), recorder.State().Recording) },
@@ -218,10 +237,8 @@ func Run(assets fs.FS) error {
 	appSvc.shell = shell
 	settings.shell = shell
 
-	go func() {
-		defer close(transcribed)
-		transcriber.Run(transcribing)
-	}()
+	background.Go(func() { transcriber.Run(working) })
+	background.Go(func() { writer.Run(working) })
 
 	reminders := &remind.Scheduler{Garden: g, Notifier: shell.notifier, Foreground: sessions.Foreground, Log: logger}
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {

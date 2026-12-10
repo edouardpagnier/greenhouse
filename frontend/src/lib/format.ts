@@ -1,4 +1,4 @@
-import type { TopicView } from './api'
+import type { Minutes, TopicView } from './api'
 
 /** The interface is in English only, whatever the system language. */
 const LOCALE = 'en-GB'
@@ -142,3 +142,21 @@ export const LANGUAGES = [
 ]
 
 export const engineLabel = (id: string) => (id === 'system' ? 'macOS' : 'Whisper')
+
+/** Minutes as Markdown, in the language of the meeting. */
+export function minutesText(m: Minutes, startedAt: number, language: string): string {
+  const fr = language === 'fr'
+  const day = (date: Date) => date.toLocaleDateString(fr ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  const actions = (m.actions ?? []).map((a) => {
+    const due = a.due && (fr ? `pour le ${day(new Date(a.due + 'T00:00'))}` : `by ${day(new Date(a.due + 'T00:00'))}`)
+    const details = [a.owner, due].filter(Boolean).join(', ')
+    return `- ${a.task}${details && ` (${details})`}`
+  })
+  const parts = [
+    `# ${fr ? 'Réunion du' : 'Meeting of'} ${day(new Date(startedAt))}`,
+    m.summary,
+    m.decisions?.length ? `## ${fr ? 'Décisions' : 'Decisions'}\n\n${m.decisions.map((d) => `- ${d}`).join('\n')}` : '',
+    actions.length ? `## Actions\n\n${actions.join('\n')}` : '',
+  ]
+  return parts.filter(Boolean).join('\n\n') + '\n'
+}

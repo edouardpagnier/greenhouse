@@ -1,10 +1,14 @@
 import { Events } from '@wailsio/runtime'
-import { EVENT_MEETING_STATE, EVENT_TRANSCRIPTION, MeetingService, TranscriptService, type MeetingState, type TranscriptionState } from './api'
+import {
+  EVENT_MEETING_STATE, EVENT_MINUTES, EVENT_TRANSCRIPTION, MeetingService, MinutesService, TranscriptService,
+  type MeetingState, type MinutesState, type TranscriptionState,
+} from './api'
 
-/** The recording and the transcription in progress, followed live. */
+/** The recording, the transcription and the minutes in progress, followed live. */
 class MeetingStore {
   state = $state<MeetingState>()
   transcription = $state<TranscriptionState>()
+  minutes = $state<MinutesState>()
   /** Waiting for macOS, which may be asking for permissions. */
   starting = $state(false)
   error = $state('')
@@ -13,9 +17,11 @@ class MeetingStore {
     const offs = [
       Events.On(EVENT_MEETING_STATE, (ev: { data: MeetingState }) => (this.state = ev.data)),
       Events.On(EVENT_TRANSCRIPTION, (ev: { data: TranscriptionState }) => (this.transcription = ev.data)),
+      Events.On(EVENT_MINUTES, (ev: { data: MinutesState }) => (this.minutes = ev.data)),
     ]
     MeetingService.State().then((s) => (this.state ??= s)).catch(() => {})
     TranscriptService.State().then((s) => (this.transcription ??= s)).catch(() => {})
+    MinutesService.State().then((s) => (this.minutes ??= s)).catch(() => {})
     return () => offs.forEach((off) => off())
   }
 

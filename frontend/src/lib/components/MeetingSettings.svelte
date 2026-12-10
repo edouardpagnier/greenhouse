@@ -4,6 +4,8 @@
   import { engineLabel, LANGUAGES } from '../format'
   import { meeting } from '../meeting.svelte'
 
+  let { minutes, onminutes }: { minutes: boolean; onminutes: (on: boolean) => void } = $props()
+
   let options = $state.raw<TranscribeOptions>()
   let error = $state('')
 
@@ -72,6 +74,13 @@
   {:else if options}
     <p class="hint">No speech recognition is available in this build of Greenhouse.</p>
   {/if}
+  <label class="row">
+    <span>Then have Claude write the minutes</span>
+    <input type="checkbox" checked={minutes} onchange={(e) => onminutes(e.currentTarget.checked)} />
+  </label>
+  <p class="hint">
+    {minutes ? 'Each transcript is sent to Anthropic' : 'Nothing is sent unless you ask for the minutes of a meeting'}, through your own Claude Code.
+  </p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
 

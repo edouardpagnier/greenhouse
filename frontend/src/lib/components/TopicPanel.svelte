@@ -3,6 +3,7 @@
   import { TopicService, type MeetingInfo, type TopicPatch, type TopicView } from '../api'
   import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, snoozeLabel, toDateTimeInput, tomorrowMorning } from '../format'
   import Meetings from './Meetings.svelte'
+  import Minutes from './Minutes.svelte'
   import Plant from './Plant.svelte'
   import Transcript from './Transcript.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
@@ -16,7 +17,7 @@
   let title = $state('')
   let notes = $state('')
   let pickingSnooze = $state(false)
-  let transcript = $state<MeetingInfo>()
+  let shown = $state<{ meeting: MeetingInfo; view: 'transcript' | 'minutes' }>()
   let snoozeDate = $state('')
   let editingId = ''
   let notesTimer: ReturnType<typeof setTimeout> | undefined
@@ -32,7 +33,7 @@
       showNotes = topic.notes.trim() !== ''
       error = ''
       pickingSnooze = false
-      transcript = undefined
+      shown = undefined
     }
   })
 
@@ -140,8 +141,9 @@
       />
       <div class="meta">
         {#if claudeStateLabel(topic.claudeState)}
-          <span class="chip" class:bud={topic.bud}>{claudeStateLabel(topic.claudeState)}</span>
+          <span class="chip" class:bud={['done_unread', 'waiting_input'].includes(topic.claudeState)}>{claudeStateLabel(topic.claudeState)}</span>
         {/if}
+        {#if topic.minutesReady}<span class="chip bud">minutes ready</span>{/if}
         {#if topic.dormant}
           <span class="chip frost">snoozed until {snoozeLabel(topic.dormantUntil)}</span>
         {/if}
@@ -201,9 +203,20 @@
   </section>
 
   {#if topic.status === 'active'}
-    <Meetings {topic} shown={transcript?.id} onshow={(m) => (transcript = transcript?.id === m.id ? undefined : m)} />
-    {#if transcript}
-      {#key transcript.id}<Transcript meeting={transcript} onclose={() => (transcript = undefined)} />{/key}
+    <Meetings
+      {topic}
+      shown={shown?.meeting.id}
+      view={shown?.view}
+      onshow={(meeting, view) => (shown = shown?.meeting.id === meeting.id && shown.view === view ? undefined : { meeting, view })}
+    />
+    {#if shown}
+      {#key shown}
+        {#if shown.view === 'minutes'}
+          <Minutes meeting={shown.meeting} {topic} onclose={() => (shown = undefined)} />
+        {:else}
+          <Transcript meeting={shown.meeting} onclose={() => (shown = undefined)} />
+        {/if}
+      {/key}
     {:else}
       <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} />
     {/if}

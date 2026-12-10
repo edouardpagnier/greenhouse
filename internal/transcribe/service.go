@@ -63,7 +63,9 @@ type Service struct {
 	// Changed is called when State changes, without any lock held. It must not
 	// wait.
 	Changed func()
-	Log     *slog.Logger
+	// Transcribed is called once the transcript of a meeting is saved.
+	Transcribed func(meetingID string)
+	Log         *slog.Logger
 
 	wake chan struct{}
 
@@ -78,7 +80,7 @@ type Service struct {
 	languages     map[string][]string
 }
 
-// New returns a Service, whose Changed must be set. Nothing happens until Run.
+// New returns a Service, whose Changed and Transcribed must be set. Nothing happens until Run.
 func New(st *store.Store, p paths.Paths, engines map[string]Engine, models *Models, log *slog.Logger) *Service {
 	return &Service{
 		Store: st, Paths: p, Engines: engines, Models: models, Log: log,
@@ -453,6 +455,7 @@ func (s *Service) transcribe(ctx context.Context, m domain.Meeting, c Choice) er
 	if err := s.deleteAudio(context.Background(), m); err != nil {
 		s.Log.Error("delete the audio, Clean will try again", "err", err)
 	}
+	s.Transcribed(m.ID)
 	return nil
 }
 

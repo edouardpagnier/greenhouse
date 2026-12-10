@@ -9,6 +9,7 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
+	"github.com/edouardpagnier/greenhouse/internal/minutes"
 	"github.com/edouardpagnier/greenhouse/internal/transcribe"
 )
 
@@ -115,11 +116,20 @@ func (s *TranscriptService) Save(ctx context.Context, meetingID string, segments
 	return s.transcriber.Store.EditTranscript(ctx, meetingID, kept)
 }
 
-// cancelTranscriptions comes before deleting the meetings of a topic.
-func cancelTranscriptions(ctx context.Context, r *meeting.Recorder, t *transcribe.Service, topicID string) error {
+// cancelWork comes before deleting a meeting. Minutes come second: the end of a
+// transcription asks for them.
+func cancelWork(ctx context.Context, t *transcribe.Service, w *minutes.Service, meetingID string) error {
+	if err := t.Cancel(ctx, meetingID); err != nil {
+		return err
+	}
+	return w.Cancel(ctx, meetingID)
+}
+
+// cancelWorkIn comes before deleting the meetings of a topic.
+func cancelWorkIn(ctx context.Context, r *meeting.Recorder, t *transcribe.Service, w *minutes.Service, topicID string) error {
 	ms, err := r.List(ctx, topicID)
 	for _, m := range ms {
-		err = errors.Join(err, t.Cancel(ctx, m.ID))
+		err = errors.Join(err, cancelWork(ctx, t, w, m.ID))
 	}
 	return err
 }

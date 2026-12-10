@@ -175,7 +175,7 @@
         {/if}
       </section>
 
-      <MeetingSettings />
+      <MeetingSettings minutes={settings.minutes} onminutes={(on) => save({ minutes: on })} />
 
       <section>
         <h3>Wilting</h3>

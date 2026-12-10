@@ -35,8 +35,10 @@ type TopicView struct {
 	UpdatedAt   int64  `json:"updatedAt"`
 
 	// Derived state.
-	Bud     bool `json:"bud"`
-	Dormant bool `json:"dormant"`
+	Bud bool `json:"bud"`
+	// MinutesReady when there are minutes to read.
+	MinutesReady bool `json:"minutesReady"`
+	Dormant      bool `json:"dormant"`
 	// Size is the growth stage: sprout, young, plant, shrub or tree.
 	Size string `json:"size"`
 	// Vigor goes from 1 (just tended) down to 0.15.
@@ -78,6 +80,7 @@ func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
 		CreatedAt:          t.CreatedAt.UnixMilli(),
 		UpdatedAt:          t.UpdatedAt.UnixMilli(),
 		Bud:                t.HasBud(),
+		MinutesReady:       t.MinutesUnread,
 		Dormant:            t.IsDormant(now),
 		Size:               string(p.Size),
 		Vigor:              p.Vigor,

@@ -4,6 +4,7 @@
   import { Clipboard } from '@wailsio/runtime'
   import { TranscriptService, type MeetingInfo, type Segment } from '../api'
   import { clockTime, engineLabel, meetingLabel } from '../format'
+  import { grow } from '../grow'
 
   let { meeting, onclose }: { meeting: MeetingInfo; onclose: () => void } = $props()
 
@@ -30,23 +31,6 @@
       .then(() => TranscriptService.Save(meeting.id, next))
       .then(() => (error = ''))
       .catch((e) => (error = `Not saved: ${e instanceof Error ? e.message : e}`))
-  }
-
-  /** As high as its text, also when the window is resized. */
-  function grow(area: HTMLTextAreaElement, _text: string) {
-    const fit = () => {
-      area.style.height = 'auto'
-      area.style.height = `${area.scrollHeight + 2}px`
-    }
-    let width = 0
-    const resized = new ResizeObserver(() => {
-      if (area.clientWidth !== width) fit()
-      width = area.clientWidth
-    })
-    resized.observe(area)
-    area.addEventListener('input', fit)
-    fit()
-    return { update: fit, destroy: () => resized.disconnect() }
   }
 
   async function copy() {

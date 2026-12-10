@@ -5,7 +5,7 @@ import type { TopicView } from './api'
 const base: TopicView = {
   id: 'x', title: 't', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
   hasSession: false, lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
-  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 0, updatedAt: 0, bud: false, dormant: false,
+  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 0, updatedAt: 0, bud: false, minutesReady: false, dormant: false,
   size: 'sprout', vigor: 1, wilting: false,
 }
 const topic = (p: Partial<TopicView>): TopicView => ({ ...base, ...p })

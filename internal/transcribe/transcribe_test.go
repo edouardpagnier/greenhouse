@@ -170,11 +170,12 @@ func TestDownload(t *testing.T) {
 }
 
 type fakeEngine struct {
-	languages []string
-	asked     []string
-	words     map[string][]Word // by file name
-	err       error
-	wait      bool
+	transcribed []string
+	languages   []string
+	asked       []string
+	words       map[string][]Word // by file name
+	err         error
+	wait        bool
 }
 
 func (e *fakeEngine) Languages() []string { return e.languages }
@@ -225,6 +226,7 @@ func newService(t *testing.T) (*Service, domain.Meeting, map[string]*fakeEngine)
 		Whisper: {languages: []string{Auto, French, English}, words: words}, System: {languages: []string{French, English}, words: words},
 	}
 	s := New(st, p, map[string]Engine{Whisper: fakes[Whisper], System: fakes[System]}, &Models{Dir: p.ModelsDir()}, log)
+	s.Transcribed = func(id string) { fakes[Whisper].transcribed = append(fakes[Whisper].transcribed, id) }
 	s.Changed = func() { s.State() } // as the app does: no lock may be held
 	if err := s.Store.SetSetting(ctx, choiceKey, Choice{Language: Auto}); err != nil {
 		t.Fatal(err)
@@ -277,7 +279,10 @@ func TestTranscribeWhenRecorded(t *testing.T) {
 	if err := s.Queue(ctx, m, ""); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "transcript", func() bool { return !s.get(t, m.ID).HasAudio })
+	eventually(t, "transcript", func() bool { return s.State().Step == "" && !s.get(t, m.ID).HasAudio })
+	if got := fakes[Whisper].transcribed; len(got) != 1 || got[0] != m.ID {
+		t.Error(got)
+	}
 	if want := []string{"others.wav auto", "me.wav fr"}; !reflect.DeepEqual(fakes[Whisper].asked, want) {
 		t.Errorf("%v", fakes[Whisper].asked)
 	}

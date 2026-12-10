@@ -8,6 +8,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
+	"github.com/edouardpagnier/greenhouse/internal/minutes"
 	"github.com/edouardpagnier/greenhouse/internal/prefs"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/transcribe"
@@ -73,6 +74,7 @@ type GreenhouseService struct {
 	sessions    *session.Service
 	recorder    *meeting.Recorder
 	transcriber *transcribe.Service
+	minutes     *minutes.Service
 }
 
 // List returns the greenhouses in the user's order.
@@ -141,7 +143,7 @@ func (s *GreenhouseService) RemoveWithTopics(ctx context.Context, id string, cou
 		}
 	}
 	for _, t := range ts {
-		if err := cancelTranscriptions(ctx, s.recorder, s.transcriber, t.ID); err != nil {
+		if err := cancelWorkIn(ctx, s.recorder, s.transcriber, s.minutes, t.ID); err != nil {
 			return err
 		}
 		s.sessions.Forget(t.ID)

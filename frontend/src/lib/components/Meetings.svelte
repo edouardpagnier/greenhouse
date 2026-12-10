@@ -1,12 +1,16 @@
 <!-- The meetings of a topic. -->
 <script lang="ts">
-  import { MeetingService, TranscriptService, type MeetingInfo, type TopicView } from '../api'
+  import { untrack } from 'svelte'
+  import { MeetingService, MinutesService, TranscriptService, type MeetingInfo, type TopicView } from '../api'
   import { clockTime, meetingLabel } from '../format'
   import { meeting } from '../meeting.svelte'
   import LanguageButton from './LanguageButton.svelte'
   import RecordMeeting from './RecordMeeting.svelte'
 
-  let { topic, shown = '', onshow }: { topic: TopicView; shown?: string; onshow: (m: MeetingInfo) => void } = $props()
+  type View = 'transcript' | 'minutes'
+  let {
+    topic, shown = '', view = 'transcript', onshow,
+  }: { topic: TopicView; shown?: string; view?: View; onshow: (m: MeetingInfo, view: View) => void } = $props()
 
   let items = $state<MeetingInfo[]>([])
   let open = $state(false)
@@ -30,13 +34,16 @@
     void id
     items = []
     removing = error = ''
+    if (untrack(() => topic.minutesReady)) open = true
   })
   let live = $derived(meeting.transcription)
   let revision = $derived(live?.revision)
-  // Also when a recording or a transcription starts or ends, wherever it was asked.
+  let written = $derived(meeting.minutes?.revision)
+  // Also when a recording, a transcription or minutes start or end, wherever it was asked.
   $effect(() => {
     void recording
     void revision
+    void written
     void load(id)
   })
 
@@ -84,12 +91,22 @@
             <span class="faint">{clockTime(m.durationMs)} · {m.mode === 'call' ? 'video call' : 'room'}</span>
             <span class="actions">
               {#if removing === m.id}
-                <span class="muted">Delete this meeting for good{m.hasTranscript ? ', with its transcript' : ''}?</span>
+                <span class="muted">Delete this meeting for good{m.hasTranscript ? ', with its transcript' : ''}{m.hasMinutes ? ' and minutes' : ''}?</span>
                 <button onclick={() => remove(m.id)}>Delete</button>
                 <button class="ghost" onclick={() => (removing = '')}>Keep</button>
               {:else}
                 {#if m.hasTranscript}
-                  <button class="ghost" class:active={shown === m.id} onclick={() => onshow(m)}>Transcript</button>
+                  <button class="ghost" class:active={shown === m.id && view === 'transcript'} onclick={() => onshow(m, 'transcript')}>Transcript</button>
+                  {#if m.minutesPending}
+                    <span class="muted">{meeting.minutes?.meetingId === m.id ? 'Claude is writing the minutes…' : 'Waiting for the minutes'}</span>
+                    <button class="ghost" onclick={() => run(() => MinutesService.Cancel(m.id))}>Cancel</button>
+                  {:else if m.hasMinutes}
+                    <button class="ghost" class:active={shown === m.id && view === 'minutes'} class:unread={m.minutesUnread} onclick={() => ((m.minutesUnread = false), onshow(m, 'minutes'))}>Minutes</button>
+                  {:else}
+                    <button title="Sends the transcript to Claude" onclick={() => run(() => MinutesService.Write(m.id))}>
+                      {m.minutesFailed ? 'Try the minutes again' : 'Write the minutes'}
+                    </button>
+                  {/if}
                 {:else if m.pending}
                   <span class="muted">{progress(m)}</span>
                   {#if m.needsDownload}
@@ -108,6 +125,7 @@
               {/if}
             </span>
             {#if m.failed}<p class="error below" role="alert">{m.failed}</p>{/if}
+            {#if m.minutesFailed && !m.minutesPending}<p class="error below" role="alert">No new minutes. {m.minutesFailed}</p>{/if}
             {#if m.needsDownload && live?.downloadFailed}<p class="error below" role="alert">{live.downloadFailed}</p>{/if}
           {/if}
         </li>
@@ -123,6 +141,7 @@
   .toggle { padding-left: 0; color: var(--text-soft); }
   ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 32vh; overflow: auto; }
   .below { flex-basis: 100%; }
+  .unread { color: var(--bud); }
   .active { background: var(--bg-elev); border-color: var(--line); }
   li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 30px; border-top: 1px solid var(--line); }
   .actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }

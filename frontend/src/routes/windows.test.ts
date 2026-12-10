@@ -10,13 +10,17 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
   backend: {
     TopicService: {
       Active: vi.fn(), Herbarium: vi.fn(async () => []), Tend: vi.fn(async () => {}),
-      Plant: vi.fn(async () => ({ id: 'new' })),
+      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}),
     },
     AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
     GreenhouseService: {
       List: vi.fn(), Choose: vi.fn(), Save: vi.fn(), Add: vi.fn(), Order: vi.fn(), Remove: vi.fn(), RemoveWithTopics: vi.fn(),
     },
     MeetingService: { State: vi.fn(), List: vi.fn(), Start: vi.fn(), Stop: vi.fn(async () => {}), Delete: vi.fn(async () => {}) },
+    MinutesService: {
+      State: vi.fn(async () => ({ meetingId: '', revision: 0 })), Write: vi.fn(async () => {}), Cancel: vi.fn(async () => {}),
+      Open: vi.fn(), Save: vi.fn(async () => {}),
+    },
     TranscriptService: {
       State: vi.fn(), Options: vi.fn(), SaveChoice: vi.fn(async () => {}), Download: vi.fn(async () => {}),
       Transcribe: vi.fn(async () => {}), Cancel: vi.fn(async () => {}), Transcript: vi.fn(), Save: vi.fn(async () => {}),
@@ -26,7 +30,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
 }))
 vi.mock('../lib/api', () => ({
   ...backend,
-  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
+  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_MINUTES: 'minutes', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
 }))
 vi.mock('@wailsio/runtime', () => ({
   Clipboard: clipboard,
@@ -51,12 +55,12 @@ import { topics } from '../lib/topics.svelte'
 const topic: TopicView = {
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
   hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
-  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, dormant: false,
+  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false, dormant: false,
   size: 'sprout', vigor: 1, wilting: false,
 }
 const defaults: SettingsView = {
   reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
-  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '',
+  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true,
 }
 
 const greenhouse = (id: string, name: string, color: string): GreenhouseInfo => ({
@@ -71,7 +75,7 @@ const idle: MeetingState = {
   recording: false, id: '', topicId: '', topicTitle: '', mode: '', elapsedMs: 0, micLevel: 0, systemLevel: 0,
   micSilent: false, systemSilent: false, failed: '', callSupported: true,
 }
-const untouched = { hasAudio: true, hasTranscript: false, engine: '', language: '', pending: false, needsDownload: false, failed: '' }
+const untouched = { hasAudio: true, hasTranscript: false, engine: '', language: '', pending: false, needsDownload: false, failed: '', hasMinutes: false, minutesPending: false, minutesUnread: false, minutesFailed: '' }
 const calm = { meetingId: '', step: '', progress: 0, revision: 0, downloadFailed: '' }
 const options = {
   engines: { whisper: ['auto', 'fr', 'en'], system: ['fr', 'en'] }, downloadMB: 575,
@@ -84,7 +88,7 @@ let app: Record<string, unknown> | undefined
 let stop = () => {}
 
 async function open(component: Component) {
-  meeting.state = meeting.transcription = undefined
+  meeting.state = meeting.transcription = meeting.minutes = undefined
   meeting.error = ''
   const stops = [topics.start(), meeting.start()]
   stop = () => stops.forEach((f) => f())
@@ -501,6 +505,7 @@ it('sets how meetings are transcribed', async () => {
   })
   await click('Download (575 MB)')
   expect(backend.TranscriptService.Download).toHaveBeenCalled()
+  expect(document.body.textContent).toContain('Each transcript is sent to Anthropic')
 })
 
 it('shows, edits and copies a transcript', async () => {
@@ -527,5 +532,52 @@ it('shows, edits and copies a transcript', async () => {
   await edit('0:00', ' ')
   expect(backend.TranscriptService.Save).toHaveBeenLastCalledWith('m1', [{ speaker: 'me', startMs: 65_000, text: 'Yes, go ahead.' }])
   await click('Close')
+  expect(find('Start Claude')).toBeDefined()
+})
+
+it('follows, edits, copies and plants the minutes of a meeting', async () => {
+  const done = { ...recorded, startedAt: new Date(2026, 11, 10, 9).getTime(), hasTranscript: true, hasAudio: false, engine: 'system', language: 'fr' }
+  const tell = async (m: Partial<MeetingInfo>, meetingId = '') => {
+    backend.MeetingService.List.mockResolvedValue([{ ...done, ...m }])
+    listeners.get('minutes')!({ data: { meetingId, revision: ++revision } })
+    await settle()
+  }
+  await openMeetings({ ...done, minutesPending: true })
+  await tell({ minutesPending: true }, 'm1')
+  expect(document.body.textContent).toContain('Claude is writing the minutes…')
+  await click('Cancel')
+  expect(backend.MinutesService.Cancel).toHaveBeenCalledWith('m1')
+  await tell({ minutesFailed: 'Claude Code: Not logged in' })
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('Not logged in')
+  await click('Try the minutes again')
+  expect(backend.MinutesService.Write).toHaveBeenCalledWith('m1')
+
+  const action = { task: 'Envoyer le bon', owner: 'Camille', due: '2026-12-11', planted: false }
+  backend.MinutesService.Open.mockResolvedValue({ summary: 'Le budget.', decisions: ['12 000 euros.'], actions: [action] })
+  await tell({ hasMinutes: true, minutesUnread: true })
+  expect(find('Minutes')!.className).toContain('unread')
+  await click('Minutes')
+  expect(find('Minutes')!.className).not.toContain('unread')
+  expect(find('Start Claude')).toBeUndefined()
+  await click('Copy all')
+  expect(clipboard.SetText).toHaveBeenLastCalledWith(
+    '# Réunion du 10 décembre 2026\n\nLe budget.\n\n## Décisions\n\n- 12 000 euros.\n\n## Actions\n\n- Envoyer le bon (Camille, pour le 11 décembre 2026)\n',
+  )
+  await click('Plant action 1')
+  expect(backend.TopicService.Plant).toHaveBeenLastCalledWith('g1', 'Envoyer le bon', 'week')
+  expect(backend.TopicService.Update).toHaveBeenLastCalledWith('new', expect.objectContaining({ dueDate: '2026-12-11' }))
+  expect(find('Plant action 1')).toBeUndefined()
+  const planted = { ...action, planted: true }
+  await click('Add a decision')
+  const area = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Decision 1"]')!
+  area.value = ''
+  area.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+  expect(backend.MinutesService.Save).toHaveBeenLastCalledWith('m1', { summary: 'Le budget.', decisions: [], actions: [planted] })
+  backend.MinutesService.Write.mockClear()
+  await click('Write again…')
+  expect(backend.MinutesService.Write).not.toHaveBeenCalled()
+  await click('Replace')
+  expect(backend.MinutesService.Write).toHaveBeenCalledWith('m1')
   expect(find('Start Claude')).toBeDefined()
 })

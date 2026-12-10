@@ -6,7 +6,7 @@ import type { TopicView } from '../api'
 const { service } = vi.hoisted(() => ({
   service: { Update: vi.fn(async () => {}), Snooze: vi.fn(async () => {}), Harvest: vi.fn(async () => {}) },
 }))
-vi.mock('../api', () => ({ TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {} }))
+vi.mock('../api', () => ({ TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
@@ -21,7 +21,7 @@ import Harness from './TopicPanel.harness.svelte'
 const topic = (p: Partial<TopicView>): TopicView => ({
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
   hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
-  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, dormant: false,
+  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false, dormant: false,
   size: 'sprout', vigor: 1, wilting: false, ...p,
 })
 

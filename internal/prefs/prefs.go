@@ -30,6 +30,8 @@ type Prefs struct {
 	QuietHours bool   `json:"quietHours"`
 	QuietFrom  string `json:"quietFrom"`
 	QuietTo    string `json:"quietTo"`
+	// Minutes has Claude write the minutes of each transcribed meeting.
+	Minutes bool `json:"minutes"`
 	// Shortcut opens the quick plant window from anywhere, e.g.
 	// "Alt+Shift+Space". Empty means none.
 	Shortcut string `json:"shortcut"`
@@ -53,7 +55,7 @@ func Default() Prefs {
 	p := Prefs{
 		Reminders: true, DoneAfterMinutes: 10, WiltAfterMinutes: map[domain.Horizon]int{},
 		QuietHours: true, QuietFrom: "22:00", QuietTo: "08:00",
-		Shortcut: DefaultShortcut,
+		Minutes: true, Shortcut: DefaultShortcut,
 	}
 	for h, d := range plant.DefaultDelays {
 		p.WiltAfterMinutes[h] = int(d / time.Minute)

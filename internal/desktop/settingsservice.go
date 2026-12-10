@@ -25,6 +25,9 @@ type SettingsView struct {
 	QuietFrom  string `json:"quietFrom"` // HH:MM
 	QuietTo    string `json:"quietTo"`
 
+	// Minutes sends each transcript to Claude for the minutes.
+	Minutes bool `json:"minutes"`
+
 	Shortcut     string `json:"shortcut"`     // "" for none
 	ClaudeBinary string `json:"claudeBinary"` // "" for automatic
 }
@@ -47,7 +50,7 @@ func toSettingsView(p prefs.Prefs) SettingsView {
 		WiltMonth:   p.WiltAfterMinutes[domain.HorizonMonth],
 		WiltSomeday: p.WiltAfterMinutes[domain.HorizonSomeday],
 		QuietHours:  p.QuietHours, QuietFrom: p.QuietFrom, QuietTo: p.QuietTo,
-		Shortcut: p.Shortcut, ClaudeBinary: p.ClaudeBinary,
+		Minutes: p.Minutes, Shortcut: p.Shortcut, ClaudeBinary: p.ClaudeBinary,
 	}
 }
 
@@ -59,7 +62,7 @@ func (v SettingsView) prefs() prefs.Prefs {
 			domain.HorizonMonth: v.WiltMonth, domain.HorizonSomeday: v.WiltSomeday,
 		},
 		QuietHours: v.QuietHours, QuietFrom: v.QuietFrom, QuietTo: v.QuietTo,
-		Shortcut: v.Shortcut, ClaudeBinary: v.ClaudeBinary,
+		Minutes: v.Minutes, Shortcut: v.Shortcut, ClaudeBinary: v.ClaudeBinary,
 	}
 }
 

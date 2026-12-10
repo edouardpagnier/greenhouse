@@ -8,6 +8,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
+	"github.com/edouardpagnier/greenhouse/internal/minutes"
 	"github.com/edouardpagnier/greenhouse/internal/transcribe"
 )
 
@@ -31,6 +32,12 @@ type MeetingInfo struct {
 	HasTranscript bool   `json:"hasTranscript"`
 	Engine        string `json:"engine"`
 	Language      string `json:"language"`
+
+	HasMinutes     bool `json:"hasMinutes"`
+	MinutesPending bool `json:"minutesPending"`
+	MinutesUnread  bool `json:"minutesUnread"`
+	// MinutesFailed says why they could not be written.
+	MinutesFailed string `json:"minutesFailed"`
 }
 
 // MeetingState is the recording in progress, if any.
@@ -72,6 +79,8 @@ type MeetingService struct {
 	garden      *garden.Garden
 	recorder    *meeting.Recorder
 	transcriber *transcribe.Service
+	minutes     *minutes.Service
+	pub         garden.Publisher
 }
 
 // State returns the recording in progress.
@@ -92,6 +101,8 @@ func (s *MeetingService) List(ctx context.Context, topicID string) ([]MeetingInf
 			StartedAt: m.StartedAt.UnixMilli(), DurationMs: m.Duration.Milliseconds(),
 			Pending: m.Pending != "", NeedsDownload: s.transcriber.NeedsDownload(ctx, m), Failed: s.transcriber.Failed(m.ID),
 			HasAudio: m.HasAudio, HasTranscript: m.HasTranscript, Engine: m.Engine, Language: m.Language,
+			HasMinutes: m.HasMinutes, MinutesPending: m.MinutesPending, MinutesUnread: m.MinutesUnread,
+			MinutesFailed: s.minutes.Failed(m.ID),
 		})
 	}
 	return out, err
@@ -110,11 +121,15 @@ func (s *MeetingService) Start(topicID, mode string) (string, error) {
 // language or with "" in the default one.
 func (s *MeetingService) Stop(language string) { s.recorder.Stop(language) }
 
-// Delete deletes a meeting, its audio and its transcript. The frontend asks for confirmation
-// first.
+// Delete deletes a meeting, its audio, transcript and minutes. The frontend asks
+// for confirmation first.
 func (s *MeetingService) Delete(ctx context.Context, id string) error {
-	if err := s.transcriber.Cancel(ctx, id); err != nil {
+	if err := cancelWork(ctx, s.transcriber, s.minutes, id); err != nil {
 		return err
 	}
-	return s.recorder.Delete(ctx, id)
+	if err := s.recorder.Delete(ctx, id); err != nil {
+		return err
+	}
+	s.pub.TopicsChanged() // unread minutes made a bud
+	return nil
 }
