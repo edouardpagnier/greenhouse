@@ -542,6 +542,20 @@ Part 1 (done):
 - Tried with Claude Code 2.1.341: several lines, a long message, a message while Claude
   works, two questions in a row, a permission refused.
 
+Documents (done):
+
+- The files of Read, Write and Edit, and the documents named in messages (in backticks,
+  links or plain text, relative to the session's folder or `~`), show as cards with an
+  icon by kind, once per turn. Only those that exist, as regular files.
+- A full path may hold spaces (`Application Support`): the words before a name are tried.
+- Left out: files of temporary folders (previews, screenshots, drafts), and images Claude
+  only reads, which are mostly its own previews.
+- A click opens with the default app (`open`), the folder reveals in the Finder (`open -R`).
+- **Trade-off**: opening a file runs its app, as a double click does. Only documents are
+  offered, by extension, checked again on the target of a link and at the click; the
+  backend opens nothing that the conversation of that topic did not show. An HTML page
+  opens in the browser, with its scripts.
+
 Push to talk (done):
 
 - Hold ⌥ Space, or the microphone button, while Greenhouse is in front: the words land in

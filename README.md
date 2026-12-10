@@ -71,6 +71,10 @@ still there, underneath: *Terminal* shows it, and it comes by itself when Claude
 question or a permission. Click *Answer Claude*, or the terminal, to answer. Commands
 that start with `/` or `!` also show the terminal.
 
+Documents that Claude reads, writes or names (PDF, Word, Excel, slides, images, text,
+web pages, audio and video) show as small cards: a click opens one with its app, the
+folder shows it in the Finder. Programs and scripts are never offered.
+
 To talk instead, hold ⌥ Space (or the microphone button) while Greenhouse is in front,
 and release: what you said lands in the box, to read before sending. It is transcribed on
 this Mac, in the language and with the engine chosen for meetings; the audio is deleted

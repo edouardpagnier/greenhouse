@@ -7,6 +7,7 @@
   import { summary } from '../steps'
   import type { TopicTerminal } from '../terminals.svelte'
   import Markdown from './Markdown.svelte'
+  import FileChips from './FileChips.svelte'
   import { isTalkKey, Talk } from '../talk.svelte'
 
   let {
@@ -53,6 +54,15 @@
   function onWindowKeyup(e: KeyboardEvent) {
     if (e.code === 'Space' || e.key === 'Alt') void talk.stop()
   }
+
+  // A document is shown once in a turn, where it first comes.
+  const shown = $derived.by(() => {
+    const seen = new Set<string>()
+    return (view?.items ?? []).map((item) => {
+      if (item.kind === 'you') seen.clear()
+      return (item.files ?? []).filter((f) => !seen.has(f.path) && seen.add(f.path))
+    })
+  })
 
   const waiting = $derived(claudeState === 'waiting_input')
   const working = $derived(claudeState === 'running')
@@ -144,7 +154,7 @@
     {#if view?.unreadable}
       <p class="note">This version of Claude Code keeps conversations in a way Greenhouse cannot read. Use the terminal.</p>
     {/if}
-    {#each view?.items ?? [] as item}
+    {#each view?.items ?? [] as item, n}
       {#if item.kind === 'you'}<p class="you">{item.text}</p>
       {:else if item.kind === 'claude'}<Markdown text={item.text} />
       {:else if item.kind === 'steps'}
@@ -155,6 +165,7 @@
           </ul>
         </details>
       {:else}<p class="note">{item.text}</p>{/if}
+      {#if shown[n]?.length}<div class:mine={item.kind === 'you'}><FileChips {topicId} files={shown[n]} onproblem={(t) => (problem = t)} /></div>{/if}
     {/each}
     {#if sent}<p class="you pending">{sent.text}</p>{/if}
     {#if view?.live}<Markdown text={view.live} />{/if}
@@ -202,6 +213,7 @@
   p { margin: 0; }
   .you { align-self: flex-end; max-width: 82%; background: var(--leaf-soft); border-radius: 14px 14px 4px 14px; padding: 9px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .pending { opacity: 0.7; }
+  .mine { align-self: flex-end; }
   .note, .steps { color: var(--text-faint); font-size: 13px; }
   .steps summary { cursor: pointer; }
   .steps ul { margin: 6px 0 0; padding: 0 0 0 14px; list-style: none; }

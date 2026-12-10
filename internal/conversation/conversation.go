@@ -36,6 +36,10 @@ type Service struct {
 	Session func(ctx context.Context, topicID string) (string, error)
 	// File returns where Claude Code keeps a session, or "".
 	File func(sessionID string) string
+	// Home is the user's folder, for paths that start with ~.
+	Home string
+	// Open opens a document with its app, or shows it in the Finder.
+	Open func(path string, reveal bool) error
 
 	mu     sync.Mutex
 	last   int64
@@ -49,6 +53,7 @@ type topic struct {
 	parser   *parser
 	revision int64
 	live     live
+	offered  map[string]bool // documents shown, which may be opened
 }
 
 type live struct {
@@ -99,9 +104,31 @@ func (s *Service) View(ctx context.Context, topicID string, revision int64) (Vie
 	}
 	for _, i := range items {
 		i.Steps = slices.Clone(i.Steps)
+		for _, p := range i.paths {
+			if f, ok := document(p); ok && len(i.Files) < maxFiles {
+				i.Files = append(i.Files, f)
+				t.offered[p] = true
+			}
+		}
+		i.paths = nil
 		v.Items = append(v.Items, i)
 	}
 	return v, nil
+}
+
+// OpenFile opens a document that the conversation of the topic shows, with its
+// app or in the Finder. Nothing else is opened.
+func (s *Service) OpenFile(topicID, path string, reveal bool) error {
+	s.mu.Lock()
+	ok := s.topic(topicID).offered[path]
+	s.mu.Unlock()
+	if !ok {
+		return ErrNotOffered
+	}
+	if _, ok := document(path); !ok {
+		return errors.New("the file is no longer there")
+	}
+	return s.Open(path, reveal)
 }
 
 // Writing adds a part of the message that Claude is writing. Parts may come in
@@ -146,7 +173,7 @@ func (s *Service) changed(t *topic) {
 }
 
 func (s *Service) reset(t *topic) {
-	t.offset, t.parser = 0, newParser()
+	t.offset, t.parser, t.offered = 0, newParser(s.Home), map[string]bool{}
 	s.changed(t)
 }
 

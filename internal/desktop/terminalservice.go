@@ -86,6 +86,12 @@ func (s *TerminalService) Conversation(ctx context.Context, topicID string, revi
 	return s.talk.View(ctx, topicID, revision)
 }
 
+// OpenFile opens a document shown in the topic's conversation with its app, or
+// shows it in the Finder. Nothing else can be opened.
+func (s *TerminalService) OpenFile(topicID, path string, reveal bool) error {
+	return s.talk.OpenFile(topicID, path, reveal)
+}
+
 // Attach returns the terminal's state without starting anything.
 func (s *TerminalService) Attach(topicID string) TermState {
 	return toTermState(s.sessions.Snapshot(topicID))

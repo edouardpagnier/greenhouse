@@ -10,6 +10,8 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 )
 
+func init() { tempDirs = []string{"/tmp/"} } // the tests work in the system's temporary folder
+
 type fixture struct {
 	*Service
 	t       *testing.T
@@ -162,5 +164,77 @@ func TestAnUnknownFormatIsReported(t *testing.T) {
 	}
 	if v := f.view(0); !v.Unreadable {
 		t.Fatalf("%+v", v)
+	}
+}
+
+func TestDocuments(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	f.Home = home
+	for _, name := range []string{"work/report.pdf", "work/out/My notes.md", "home/Downloads/brief.docx", "work/run.sh", "work/script.pdf.command"} {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700)
+		os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600)
+	}
+	os.Mkdir(filepath.Join(dir, "work", "folder.pdf"), 0o700)
+	os.Symlink(filepath.Join(dir, "work", "run.sh"), filepath.Join(dir, "work", "disguised.pdf"))
+	work := filepath.Join(dir, "work")
+	var opened []string
+	f.Open = func(p string, reveal bool) error { opened = append(opened, p); return nil }
+	line := func(uuid, kind, content string) string {
+		return `{"type":"` + kind + `","uuid":"` + uuid + `","cwd":"` + work + `","message":{"content":` + content + `}}` + "\n"
+	}
+	f.write(line("u1", "user", `"Read ~/Downloads/brief.docx, please."`) +
+		line("a1", "assistant", `[{"type":"tool_use","id":"t1","name":"Write","input":{"file_path":"`+work+`/report.pdf"}},{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"open run.sh"}},{"type":"tool_use","id":"t3","name":"Read","input":{"file_path":"`+work+`/run.sh"}}]`) +
+		line("a2", "assistant", `[{"type":"text","text":"Done: report.pdf, and `+"`out/My notes.md`"+`. Not run.sh, folder.pdf, gone.pdf, disguised.pdf, script.pdf.command or https://example.com/x.pdf."}]`))
+	v := f.view(0)
+	names := func(i Item) (n []string) {
+		for _, f := range i.Files {
+			n = append(n, f.Name+" "+f.Kind)
+		}
+		return n
+	}
+	if got := [][]string{names(v.Items[0]), names(v.Items[1]), names(v.Items[2])}; !reflect.DeepEqual(got, [][]string{{"brief.docx doc"}, {"report.pdf pdf"}, {"report.pdf pdf", "My notes.md text"}}) {
+		t.Fatalf("%q", got)
+	}
+	if err := f.OpenFile(f.topic, filepath.Join(work, "report.pdf"), false); err != nil || len(opened) != 1 {
+		t.Fatal(err, opened)
+	}
+	for _, p := range []string{filepath.Join(work, "run.sh"), filepath.Join(work, "disguised.pdf"), "/etc/hosts"} {
+		if err := f.OpenFile(f.topic, p, false); err == nil {
+			t.Errorf("opened %s", p)
+		}
+	}
+	if err := f.OpenFile(domain.NewID(), filepath.Join(work, "report.pdf"), true); err == nil {
+		t.Error("opened from another topic")
+	}
+	os.Remove(filepath.Join(work, "report.pdf"))
+	if err := f.OpenFile(f.topic, filepath.Join(work, "report.pdf"), false); err == nil || len(opened) != 1 {
+		t.Error("opened a file that is gone")
+	}
+}
+
+func TestDocumentsAsClaudeWritesThem(t *testing.T) {
+	f := newFixture(t)
+	work := filepath.Join(t.TempDir(), "Application Support", "my topic")
+	f.Home = t.TempDir()
+	os.MkdirAll(filepath.Join(work, "ql"), 0o700)
+	for _, name := range []string{"team deck.pptx", "ql/team deck.pptx.png", "chart.png"} {
+		os.WriteFile(filepath.Join(work, name), []byte("x"), 0o600)
+	}
+	line := func(uuid, content string) string {
+		return `{"type":"assistant","uuid":"` + uuid + `","cwd":"` + work + `","message":{"content":` + content + `}}` + "\n"
+	}
+	f.write(line("a1", `[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"`+work+`/ql/team deck.pptx.png"}},{"type":"tool_use","id":"t2","name":"Write","input":{"file_path":"`+work+`/chart.png"}},{"type":"tool_use","id":"t3","name":"Write","input":{"file_path":"/tmp/draft.pdf"}}]`) +
+		line("a2", `[{"type":"text","text":"Ready.\n\nFichier : `+work+`/team deck.pptx"}]`))
+	v := f.view(0)
+	var got []string
+	for _, i := range v.Items {
+		for _, d := range i.Files {
+			got = append(got, d.Name)
+		}
+	}
+	if !reflect.DeepEqual(got, []string{"chart.png", "team deck.pptx"}) {
+		t.Fatalf("%q", got)
 	}
 }

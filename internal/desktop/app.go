@@ -89,6 +89,7 @@ func Run(assets fs.FS) error {
 	name := func(ctx context.Context) string { return userName(g.Prefs(ctx)) }
 	brief := &briefing.Service{Store: st, Enabled: func(ctx context.Context) bool { return g.Prefs(ctx).Briefing }, Name: name, Log: logger}
 	claudeDir := claude.ConfigDir(os.Environ())
+	home, _ := os.UserHomeDir()
 	talk := &conversation.Service{
 		Session: func(ctx context.Context, topicID string) (string, error) {
 			t, err := g.Get(ctx, topicID)
@@ -98,6 +99,8 @@ func Run(assets fs.FS) error {
 			return *t.ClaudeSessionID, nil
 		},
 		File: func(id string) string { return claude.TranscriptFile(claudeDir, id) },
+		Home: home,
+		Open: openFile,
 	}
 	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers) {
 		if in == domain.InputPrompt || in == domain.InputSessionStart {

@@ -10,6 +10,7 @@ package conversation
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -35,6 +36,10 @@ type Item struct {
 	Kind  string `json:"kind"`
 	Text  string `json:"text"`
 	Steps []Step `json:"steps"`
+	// Files are the documents that it names and that exist, when it is shown.
+	Files []File `json:"files"`
+
+	paths []string // absolute, that may be documents
 }
 
 const (
@@ -48,6 +53,7 @@ type entry struct {
 	Type      string          `json:"type"`
 	UUID      string          `json:"uuid"`
 	Parent    string          `json:"parentUuid"`
+	Cwd       string          `json:"cwd"`
 	Sidechain bool            `json:"isSidechain"` // a subagent
 	Meta      bool            `json:"isMeta"`
 	Summary   bool            `json:"isCompactSummary"`
@@ -77,16 +83,21 @@ type parser struct {
 	after map[string]int     // how many items there were after each entry
 	// messages counts what should have given items.
 	messages int
+	cwd      string // where the session works, for relative paths
+	home     string
 }
 
-func newParser() *parser {
-	return &parser{steps: map[string]stepRef{}, after: map[string]int{}}
+func newParser(home string) *parser {
+	return &parser{steps: map[string]stepRef{}, after: map[string]int{}, home: home}
 }
 
 func (p *parser) line(b []byte) {
 	var e entry
 	if json.Unmarshal(b, &e) != nil || e.Sidechain {
 		return
+	}
+	if e.Cwd != "" {
+		p.cwd = e.Cwd
 	}
 	switch e.Type {
 	case "user":
@@ -97,6 +108,11 @@ func (p *parser) line(b []byte) {
 			switch b.Type {
 			case "text":
 				p.add(Claude, b.Text)
+				if n := len(p.items); n > 0 && p.items[n-1].Kind == Claude {
+					for _, m := range mentioned(b.Text) {
+						p.file(n-1, m)
+					}
+				}
 			case "tool_use":
 				p.step(b)
 			}
@@ -148,6 +164,9 @@ func (p *parser) user(e entry) {
 			p.items = p.items[:n]
 		}
 		p.add(You, text)
+		for _, m := range mentioned(text) {
+			p.file(len(p.items)-1, m)
+		}
 	}
 }
 
@@ -192,6 +211,26 @@ func (p *parser) step(b block) {
 	i := len(p.items) - 1
 	p.items[i].Steps = append(p.items[i].Steps, Step{Tool: b.Name, Detail: detail(b.Input)})
 	p.steps[b.ID] = stepRef{i, len(p.items[i].Steps) - 1}
+	if fileTools[b.Name] {
+		var in struct {
+			File     string `json:"file_path"`
+			Notebook string `json:"notebook_path"`
+		}
+		// Claude looks at images, such as previews, to check its work.
+		if json.Unmarshal(b.Input, &in) == nil && !(b.Name == "Read" && kindOf(in.File) == "image") {
+			p.file(i, in.File+in.Notebook)
+		}
+	}
+}
+
+// file notes a path that may be a document.
+func (p *parser) file(item int, path string) {
+	if kindOf(path) == "" {
+		return
+	}
+	if a := absolute(path, p.cwd, p.home); a != "" && !temporary(a) && len(p.items[item].paths) < 4*maxFiles && !slices.Contains(p.items[item].paths, a) {
+		p.items[item].paths = append(p.items[item].paths, a)
+	}
 }
 
 // detail tells what a tool was used on.

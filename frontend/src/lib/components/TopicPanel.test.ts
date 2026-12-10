@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
-const { service, startNew, focus, say, talk, dictation } = vi.hoisted(() => ({
+const { service, startNew, focus, say, talk, dictation, openFile } = vi.hoisted(() => ({
   startNew: vi.fn(),
   focus: vi.fn(),
+  openFile: vi.fn(async () => {}),
   dictation: { Start: vi.fn(async () => {}), Stop: vi.fn(async () => 'from my voice'), Cancel: vi.fn(async () => {}) },
   say: vi.fn(async (_: string) => true),
   talk: { revision: 1, items: [] as unknown[], live: '', cut: false, unreadable: false },
@@ -15,7 +16,7 @@ const { service, startNew, focus, say, talk, dictation } = vi.hoisted(() => ({
   },
 }))
 vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() } }))
-vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
+vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
@@ -88,7 +89,7 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   talk.items = [
     { kind: 'you', text: 'Why <b>?', steps: null },
     { kind: 'steps', text: '', steps: [{ tool: 'Bash', detail: 'ls', done: true, failed: false }] },
-    { kind: 'claude', text: '**Because**\n\n<img src=x onerror=alert(1)>\n\n![p](https://example.com/p.png) [bad](javascript:alert(1)) [good](https://example.com)\n\n| a |\n|---|\n| `x<y` |', steps: null },
+    { kind: 'claude', files: [{ path: '/w/report.pdf', name: 'report.pdf', kind: 'pdf' }], text: '**Because**\n\n<img src=x onerror=alert(1)>\n\n![p](https://example.com/p.png) [bad](javascript:alert(1)) [good](https://example.com)\n\n| a |\n|---|\n| `x<y` |', steps: null },
   ]
   talk.live = 'Still *writing*'
   const term = terminals.get('a')
@@ -105,6 +106,9 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   expect(list.querySelector('img')).toBeNull()
   expect([...list.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://example.com'])
   expect(list.textContent).toContain('Claude is working, with 2 helpers')
+  list.querySelector<HTMLButtonElement>('.file .open')!.click()
+  list.querySelector<HTMLButtonElement>('.file .reveal')!.click()
+  expect(openFile.mock.calls).toEqual([['a', '/w/report.pdf', false], ['a', '/w/report.pdf', true]])
 
   const field = list.querySelector('textarea')!
   field.value = 'Go on'
