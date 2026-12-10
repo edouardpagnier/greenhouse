@@ -24,7 +24,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 14 | Claude knows its topic: title, due date, notes, minutes | **Done** |
 | 15 | Meetings: telling voices apart | Waiting for recordings to try it on |
 | 16 | Morning review | **Done**, before step 15 |
-| 17 | New look and layout | In progress: parts 1 to 3 of 4 done |
+| 17 | New look and layout | **Done** |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -425,7 +425,7 @@ What exists:
   horizon) or *Harvest*, with *Undo*. What was decided stays in the list for the
   day.
 
-### Step 17: new look and layout
+### Step 17: new look and layout (done)
 
 - Explored together with mock-ups before any code. Chosen: today's topics in large
   on the left, with what each one waits for, and what is further away in a green
@@ -435,7 +435,7 @@ What exists:
   2. the new home for the day, with the tray, the new colours and the dark theme
      (done). It replaces the review of step 16;
   3. the week and the month, with drag and drop (done);
-  4. the topic screen and the menu bar window.
+  4. the topic screen and the menu bar window (done).
 
 Part 1:
 
@@ -471,6 +471,15 @@ Parts 2 and 3:
 - Dragging uses pointer events, not HTML drag and drop. Past days take nothing.
   *Next*, in the topic, does the same from the keyboard.
 - The typeface, Familjen Grotesk (OFL), is bundled: nothing is fetched at run time.
+
+Part 4:
+
+- A topic: its dates, notes and meetings on the left, Claude on the right. Minutes and
+  transcripts open on the left, next to Claude. Below 900 px, one side or the other.
+- The folder is part of the Claude pane.
+- The terminal is dark in both appearances, with a minimum contrast, so that it stays
+  readable whatever theme Claude Code uses.
+- The menu bar window only shows the topics of the day, and what comes next.
 
 ## Decisions
 
