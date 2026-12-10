@@ -161,7 +161,7 @@ afterEach(async () => {
 
 it('opens a topic from the home screen and comes back', async () => {
   await open(Main)
-  await click('Fix the DNS')
+  await openRow('Fix the DNS')
   expect(find('Start Claude')).toBeDefined()
   expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('a')
   await click('‹ Today')
@@ -263,6 +263,10 @@ it('plants from the quick window and closes it', async () => {
 })
 
 const report: TopicView = { ...topic, id: 'b', title: 'Write the report', greenhouseId: 'g2' }
+const openRow = async (title: string) => {
+  ;[...document.querySelectorAll<HTMLElement>('li .title')].find((e) => e.textContent === title)!.click()
+  await settle()
+}
 const titles = () => [...document.querySelectorAll('.home li .title')].map((e) => e.textContent!.trim())
 it('shows one greenhouse or all', async () => {
   houses.items = [home, work]
@@ -379,7 +383,7 @@ it('always shows the greenhouse of a topic, and moves it', async () => {
   await open(Main)
   listeners.get('open')!({ data: 'a' })
   await settle()
-  const select = () => document.querySelector<HTMLSelectElement>('article .fields select')!
+  const select = () => document.querySelector<HTMLSelectElement>('select[aria-label=Greenhouse]')!
   expect([...select().options].map((o) => o.text)).toEqual(['Home'])
   houses.items = [home, work]
   listeners.get('topics')!({})
@@ -433,14 +437,25 @@ it('lists the meetings of a topic and confirms before deleting', async () => {
   await open(Main)
   listeners.get('open')!({ data: 'a' })
   await settle()
-  await click('▸ Meetings 1')
   expect(document.body.textContent).toContain('1:02:03 · room')
   await click('Delete…')
   expect(backend.MeetingService.Delete).not.toHaveBeenCalled()
   backend.MeetingService.List.mockResolvedValue([])
   await click('Delete')
   expect(backend.MeetingService.Delete).toHaveBeenCalledWith('m1')
-  expect(find('▾ Meetings 1')).toBeUndefined()
+  expect(document.querySelector('[aria-label=Meetings]')).toBeNull()
+})
+
+it('shows the day from the menu bar', async () => {
+  const tomorrow = addDays(currentDay(), 1)
+  backend.TopicService.Active.mockResolvedValue([
+    topic, { ...topic, id: 'b', title: 'Orion', minutesReady: true }, { ...topic, id: 'c', title: 'Trip', horizon: 'week', next: tomorrow },
+    { ...topic, id: 'd', title: 'Taxes', horizon: 'week', next: addDays(tomorrow, 1) },
+  ])
+  await open(Tray)
+  expect([...document.querySelectorAll('li .title')].map((e) => e.textContent)).toEqual(['Orion', 'Fix the DNS'])
+  expect(document.querySelector('li')!.textContent).toContain('Minutes to read')
+  expect(document.querySelector('footer p')!.textContent).toBe('Tomorrow: Trip')
 })
 
 it('records from the menu bar without a topic', async () => {
@@ -452,7 +467,7 @@ it('records from the menu bar without a topic', async () => {
   expect(backend.MeetingService.Start).toHaveBeenCalledWith('', 'room')
   listeners.get('meeting')!({ data: live })
   await settle()
-  await click('Fix the DNS')
+  await openRow('Fix the DNS')
   expect(backend.AppService.OpenTopic).toHaveBeenCalledWith('a')
 })
 
@@ -464,7 +479,6 @@ async function openMeetings(m: MeetingInfo) {
   await open(Main)
   listeners.get('open')!({ data: 'a' })
   await settle()
-  await click('▸ Meetings 1')
 }
 let revision = 0
 const update = async (m: Partial<MeetingInfo>, t: object = {}) => {
@@ -523,7 +537,7 @@ it('shows, edits and copies a transcript', async () => {
   ])
   await openMeetings({ ...recorded, hasTranscript: true, engine: 'whisper', language: 'en' })
   await click('Transcript')
-  expect(find('Start Claude')).toBeUndefined()
+  expect(find('Start Claude')).toBeDefined() // side by side
   await click('Copy all')
   expect(clipboard.SetText).toHaveBeenCalledWith('[0:00] Others: Shall we start?\n\n[1:05] You: Yes.')
   const edit = async (at: string, text: string) => {
@@ -540,7 +554,7 @@ it('shows, edits and copies a transcript', async () => {
   await edit('0:00', ' ')
   expect(backend.TranscriptService.Save).toHaveBeenLastCalledWith('m1', [{ speaker: 'me', startMs: 65_000, text: 'Yes, go ahead.' }])
   await click('Close')
-  expect(find('Start Claude')).toBeDefined()
+  expect(find('Transcript')).toBeDefined()
 })
 
 it('follows, edits, copies and plants the minutes of a meeting', async () => {
@@ -565,8 +579,7 @@ it('follows, edits, copies and plants the minutes of a meeting', async () => {
   await tell({ hasMinutes: true, minutesUnread: true })
   expect(find('Minutes')!.className).toContain('unread')
   await click('Minutes')
-  expect(find('Minutes')!.className).not.toContain('unread')
-  expect(find('Start Claude')).toBeUndefined()
+  expect(find('Start Claude')).toBeDefined()
   await click('Copy all')
   expect(clipboard.SetText).toHaveBeenLastCalledWith(
     '# Réunion du 10 décembre 2026\n\nLe budget.\n\n## Décisions\n\n- 12 000 euros.\n\n## Actions\n\n- Envoyer le bon (Camille, pour le 11 décembre 2026)\n',
@@ -587,7 +600,7 @@ it('follows, edits, copies and plants the minutes of a meeting', async () => {
   expect(backend.MinutesService.Write).not.toHaveBeenCalled()
   await click('Replace')
   expect(backend.MinutesService.Write).toHaveBeenCalledWith('m1')
-  expect(find('Start Claude')).toBeDefined()
+  expect(find('Copy all')).toBeUndefined() // back to the meetings
 })
 
 it('searches everywhere and opens what it found', async () => {
@@ -623,11 +636,10 @@ it('searches everywhere and opens what it found', async () => {
   backend.TopicService.Tend.mockClear()
   ;[...document.querySelectorAll<HTMLElement>('.results .title')][1].click()
   await settle()
-  expect(document.querySelector<HTMLInputElement>('input[aria-label="Title"]')).toMatchObject({ value: 'Old budget', readOnly: true })
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Title"]')).toMatchObject({ value: 'Old budget', readOnly: true })
   expect(backend.TopicService.Tend).not.toHaveBeenCalled()
   expect(find('Start Claude')).toBeUndefined()
   expect(find('Record a meeting…')).toBeUndefined()
-  await click('▸ Meetings 1')
   expect(find('Transcript')).toBeDefined()
   await click('Replant')
   expect(backend.TopicService.Replant).toHaveBeenCalledWith('h')
@@ -744,6 +756,15 @@ it('deals with the topics of the day', async () => {
   expect(row('Fix the DNS')!.textContent).toMatch(/Claude has a question.*was due 1 Jan/)
   expect(row('Call the bank')!.textContent).toContain('Left from an earlier day')
   expect(section('Within a month').textContent).toContain('Taxes')
+  const flag = row('Fix the DNS')!.querySelector<HTMLElement>('.flag')!
+  flag.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+  window.dispatchEvent(new MouseEvent('pointermove', { clientX: 60 }))
+  flushSync()
+  expect(document.querySelector('.ghost-plant')).toBeNull() // only the plant is dragged
+  flag.click() // the rest of the row opens the topic
+  await settle()
+  expect(find('Start Claude')).toBeDefined()
+  await click('‹ Today')
 
   await inRow('Call the bank', 'Done for today')
   expect(summary()).toBe('2 topics for today, 2 waiting for you.')
@@ -835,7 +856,7 @@ it('asks for a day when a plant is left for this week or this month', async () =
   await open(Main)
   const ask = () => document.querySelector<HTMLElement>('[role=dialog]')
   const answers = () => [...ask()!.querySelectorAll<HTMLElement>('.days button')]
-  const dns = () => row('Fix the DNS')!.querySelector<HTMLElement>('.topic')!
+  const dns = () => row('Fix the DNS')!.querySelector<HTMLElement>('.plant')!
 
   await dragTo(dns(), section('This week'))
   expect(ask()!.textContent).toContain('When will you work on it?')

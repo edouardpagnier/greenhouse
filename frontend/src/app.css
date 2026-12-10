@@ -29,6 +29,7 @@
   --tray-soft: #c9ecd6;
   --cell: #0a5a31;
   --cell-hover: #084c29;
+  --pane: #06301b;
   --plant-lift: 0%;
   --wood: #8a6a4f;
   --pot: #b8694a;
@@ -65,6 +66,7 @@
     --tray: #0a3d24;
     --cell: #0d4d2e;
     --cell-hover: #115c38;
+    --pane: #06110b;
     --plant-lift: 12%;
     --wood: #a08b70;
     --pot: #9a5f48;

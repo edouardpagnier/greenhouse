@@ -93,14 +93,15 @@ export function ago(ms: number, now = Date.now()): string {
   return mo < 12 ? `${mo} mo ago` : `${Math.round(mo / 12)} y ago`
 }
 
-export function claudeStateLabel(state: string): string {
-  switch (state) {
-    case 'running': return 'Claude is working'
-    case 'done_unread': return 'Claude has finished'
-    case 'waiting_input': return 'Claude is waiting for you'
-    case 'idle': return 'Session open'
-    default: return ''
-  }
+/** Why a topic is there today, and what to do about it if something is new. */
+export function reason(t: TopicView): { text: string; action?: string } {
+  if (t.claudeState === 'waiting_input') return { text: 'Claude has a question', action: 'Answer' }
+  if (t.claudeState === 'done_unread') return { text: 'Claude has finished', action: 'See' }
+  if (t.minutesReady) return { text: 'Minutes to read', action: 'Read' }
+  if (t.claudeState === 'running') return { text: 'Claude is working' }
+  if (t.horizon !== 'today') return { text: '' }
+  if (t.next) return { text: `Planned for ${dayLabel(t.next)}, back before that` }
+  return { text: t.late ? 'Left from an earlier day' : 'Planned for today' }
 }
 
 /**
@@ -119,13 +120,6 @@ export function urgency(t: TopicView, today = localDay()): number {
 export function byUrgency(a: TopicView, b: TopicView): number {
   // Days to come first, in order, then no day.
   return urgency(a) - urgency(b) || (a.next || '9999').localeCompare(b.next || '9999') || a.createdAt - b.createdAt
-}
-
-/** Groups topics by horizon, in horizon order, skipping empty groups. */
-export function groupByHorizon(ts: TopicView[], sort: (a: TopicView, b: TopicView) => number = byUrgency) {
-  return HORIZONS.map((h) => ({ ...h, topics: ts.filter((t) => t.horizon === h.id).sort(sort) })).filter(
-    (g) => g.topics.length > 0,
-  )
 }
 
 /** Length of a recording: 1:05, or 1:02:03. */

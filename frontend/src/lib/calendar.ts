@@ -1,6 +1,6 @@
 // Where topics go on the home screen, at each zoom (pure, tested with vitest).
 // A plant stands on the next day the user works on it, never on its due date.
-import type { TopicView } from './api'
+import type { GreenhouseInfo, TopicView } from './api'
 import { byUrgency, localDay } from './format'
 
 export type Zoom = 'day' | 'week' | 'month'
@@ -59,6 +59,19 @@ export interface Layout {
   loose: TopicView[]
   /** What is further away than the zoom. */
   tray: Section[]
+}
+
+/** Greenhouses with their own days are left alone on the others, unless one is on screen. */
+export const offOn = (day: string, greenhouses: GreenhouseInfo[], current: string) =>
+  new Set(
+    greenhouses.filter((g) => current === '' && g.ownSchedule && !(g.days ?? []).includes(weekday(day))).map((g) => g.id),
+  )
+
+/** The next day something is planned for, and what. */
+export function upcoming(topics: TopicView[]): { day: string; topics: TopicView[] } | undefined {
+  const later = topics.filter((t) => t.next && t.horizon !== 'today')
+  const day = later.map((t) => t.next).sort()[0]
+  return day ? { day, topics: later.filter((t) => t.next === day) } : undefined
 }
 
 /** `off` holds the greenhouses that do not work today: they stay out of the day. */

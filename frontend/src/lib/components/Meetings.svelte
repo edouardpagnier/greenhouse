@@ -1,19 +1,16 @@
 <!-- The meetings of a topic. -->
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { MeetingService, MinutesService, TranscriptService, type MeetingInfo, type TopicView } from '../api'
   import { clockTime, meetingLabel } from '../format'
   import { meeting } from '../meeting.svelte'
   import LanguageButton from './LanguageButton.svelte'
-  import RecordMeeting from './RecordMeeting.svelte'
 
   type View = 'transcript' | 'minutes'
   let {
-    topic, shown = '', view = 'transcript', onshow,
-  }: { topic: TopicView; shown?: string; view?: View; onshow: (m: MeetingInfo, view: View) => void } = $props()
+    topic, onshow,
+  }: { topic: TopicView; onshow: (m: MeetingInfo, view: View) => void } = $props()
 
   let items = $state<MeetingInfo[]>([])
-  let open = $state(false)
   let removing = $state('')
   let error = $state('')
   let loads = 0
@@ -34,10 +31,6 @@
     void id
     items = []
     removing = error = ''
-    if (untrack(() => topic.minutesReady)) open = true
-  })
-  $effect(() => {
-    if (shown) open = true // also from the search
   })
   let live = $derived(meeting.transcription)
   let revision = $derived(live?.revision)
@@ -77,18 +70,13 @@
     })
 </script>
 
-<section>
-  <div class="head">
-    {#if items.length}
-      <button class="ghost toggle" onclick={() => (open = !open)} aria-expanded={open}>{open ? '▾' : '▸'} Meetings {items.length}</button>
-    {/if}
-    {#if topic.status === 'active'}{#key id}<RecordMeeting topicId={id} onstarted={() => (open = true)} />{/key}{/if}
-  </div>
-  {#if open && items.length}
+{#if items.length || error}
+  <section aria-label="Meetings">
+    <h2>Meetings</h2>
     <ul>
       {#each items as m (m.id)}
         <li>
-          <span>{meetingLabel(m.startedAt)}</span>
+          <span class="date">{meetingLabel(m.startedAt)}</span>
           {#if m.recording}
             <span class="chip bud">recording</span>
           {:else}
@@ -100,12 +88,12 @@
                 <button class="ghost" onclick={() => (removing = '')}>Keep</button>
               {:else}
                 {#if m.hasTranscript}
-                  <button class="ghost" class:active={shown === m.id && view === 'transcript'} onclick={() => onshow(m, 'transcript')}>Transcript</button>
+                  <button onclick={() => onshow(m, 'transcript')}>Transcript</button>
                   {#if m.minutesPending}
                     <span class="muted">{meeting.minutes?.meetingId === m.id ? 'Claude is writing the minutes…' : 'Waiting for the minutes'}</span>
                     <button class="ghost" onclick={() => run(() => MinutesService.Cancel(m.id))}>Cancel</button>
                   {:else if m.hasMinutes}
-                    <button class="ghost" class:active={shown === m.id && view === 'minutes'} class:unread={m.minutesUnread} onclick={() => ((m.minutesUnread = false), onshow(m, 'minutes'))}>Minutes</button>
+                    <button class:unread={m.minutesUnread} onclick={() => ((m.minutesUnread = false), onshow(m, 'minutes'))}>Minutes</button>
                   {:else}
                     <button title="Sends the transcript to Claude" onclick={() => run(() => MinutesService.Write(m.id))}>
                       {m.minutesFailed ? 'Try the minutes again' : 'Write the minutes'}
@@ -135,19 +123,17 @@
         </li>
       {/each}
     </ul>
-  {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-</section>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+  </section>
+{/if}
 
 <style>
-  .head { display: flex; align-items: flex-start; gap: 10px; }
-  .head > :global(.record:first-child) { padding-left: 0; }
-  .toggle { padding-left: 0; color: var(--text-soft); }
-  ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 32vh; overflow: auto; }
+  h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .date { font-weight: 600; }
+  .actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .below { flex-basis: 100%; }
-  .unread { color: var(--bud); }
-  .active { background: var(--bg-elev); border-color: var(--line); }
-  li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 30px; border-top: 1px solid var(--line); }
-  .actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  .unread { background: var(--bud); border-color: var(--bud); color: var(--bg); font-weight: 600; }
   .error { margin: 4px 0 0; color: var(--sun); }
 </style>

@@ -3,7 +3,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte'
   import type { TopicView } from '../api'
-  import { layout, weekday, weekOf, monthOf, type Zoom } from '../calendar'
+  import { layout, monthOf, offOn, weekOf, type Zoom } from '../calendar'
   import { drag } from '../drag.svelte'
   import { dayLabel, horizonLabel, longDay, longRange } from '../format'
   import { meeting } from '../meeting.svelte'
@@ -37,15 +37,7 @@
     }
   })
 
-  // Greenhouses with their own days are left alone on the others, unless the
-  // user is looking at one of them.
-  let off = $derived(
-    new Set(
-      topics.greenhouses
-        .filter((g) => topics.current === '' && g.ownSchedule && !(g.days ?? []).includes(weekday(planner.today)))
-        .map((g) => g.id),
-    ),
-  )
+  let off = $derived(offOn(planner.today, topics.greenhouses, topics.current))
   let plan = $derived(layout(topics.visible, planner.zoom, planner.today, off))
 
   const count = (n: number, rest: string) => `${n} ${n === 1 ? 'topic' : 'topics'} ${rest}`

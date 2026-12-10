@@ -1,7 +1,8 @@
-<!-- The topics of the day, and what each one waits for. -->
+<!-- The topics of the day, and what each one waits for. The plant is the handle
+     to drag a topic; everything next to it opens it. -->
 <script lang="ts">
   import type { TopicView } from '../api'
-  import { dayLabel, dueLabel, horizonLabel } from '../format'
+  import { dayLabel, dueLabel, horizonLabel, reason } from '../format'
   import type { Layout } from '../calendar'
   import { drag, draggable } from '../drag.svelte'
   import { planner } from '../planner.svelte'
@@ -21,28 +22,19 @@
       return shown && !plan.today.includes(t) ? [t] : []
     }),
   )
-
-  function why(t: TopicView): { text: string; action?: string } {
-    if (t.claudeState === 'waiting_input') return { text: 'Claude has a question', action: 'Answer' }
-    if (t.claudeState === 'done_unread') return { text: 'Claude has finished', action: 'See' }
-    if (t.minutesReady) return { text: 'Minutes to read', action: 'Read' }
-    if (t.claudeState === 'running') return { text: 'Claude is working' }
-    if (t.next) return { text: `Planned for ${dayLabel(t.next)}, back before that` }
-    return { text: t.late ? 'Left from an earlier day' : 'Planned for today' }
-  }
 </script>
 
 <ul data-drop={planner.today} class:over={drag.over === planner.today}>
   {#each plan.today as t (t.id)}
-    {@const w = why(t)}
+    {@const w = reason(t)}
     <li>
-      <div class="topic" use:draggable={t}>
-        <span class="plant"><Plant topic={t} height={96} pot /></span>
-        <div class="info">
-          <button class="title" onclick={() => onopen(t)}>{t.title}</button>
-          <p class:hot={w.action}><GreenhouseDot topic={t} /> {w.text}</p>
+      <div class="topic">
+        <span class="plant handle" use:draggable={t} title="Drag it to another day"><Plant topic={t} height={96} pot /></span>
+        <button class="info" onclick={() => onopen(t)}>
+          <span class="title">{t.title}</span>
+          <span class="why" class:hot={w.action}><GreenhouseDot topic={t} /> {w.text}</span>
           {#if t.dueDate}<Flag label={dueLabel(t.dueDate)} />{/if}
-        </div>
+        </button>
       </div>
       <div class="actions">
         {#if w.action}<button class="answer" onclick={() => onopen(t, w.action === 'Read')}>{w.action}</button>{/if}
@@ -55,10 +47,10 @@
     <li class="dealt">
       <div class="topic">
         <span class="plant"><Plant topic={t} height={56} pot /></span>
-        <div class="info">
-          <button class="title" onclick={() => onopen(t)}>{t.title}</button>
-          <p>{t.status === 'harvested' ? 'Harvested' : `Next: ${t.next ? dayLabel(t.next) : horizonLabel(t.horizon)}`}</p>
-        </div>
+        <button class="info" onclick={() => onopen(t)}>
+          <span class="title">{t.title}</span>
+          <span class="why">{t.status === 'harvested' ? 'Harvested' : `Next: ${t.next ? dayLabel(t.next) : horizonLabel(t.horizon)}`}</span>
+        </button>
       </div>
       <div class="actions">
         {#if t.status === 'active'}<NextField topic={t} onplan={(next) => planner.change(t, next)} />{/if}
@@ -78,13 +70,13 @@
   ul.over { background: var(--leaf-soft); }
   li { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 14px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   li:last-child { border-bottom: 0; }
-  .topic { flex: 1 1 260px; min-width: 0; display: flex; align-items: center; gap: 12px; cursor: grab; }
-  .dealt .topic { cursor: default; }
-  .plant { flex: 0 0 80px; display: flex; justify-content: center; }
-  .info { min-width: 0; }
-  .title { max-width: 100%; padding: 0; border: 0; background: none; font-size: 19px; line-height: 1.2; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
-  .title:hover { background: none; text-decoration: underline; }
-  p { display: flex; align-items: center; gap: 6px; margin: 3px 0; color: var(--text-soft); font-size: 14px; }
+  .topic { flex: 1 1 260px; min-width: 0; display: flex; gap: 8px; }
+  .plant { flex: 0 0 84px; display: flex; justify-content: center; align-items: center; border-radius: 10px; }
+  .handle { cursor: grab; }
+  .handle:hover, .info:hover { background: var(--hover); }
+  .info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 6px 12px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; }
+  .title { max-width: 100%; font-size: 19px; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+  .why { display: flex; align-items: center; gap: 6px; margin: 3px 0; color: var(--text-soft); font-size: 14px; }
   .hot { color: var(--bud); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .actions > button { padding: 6px 12px; }

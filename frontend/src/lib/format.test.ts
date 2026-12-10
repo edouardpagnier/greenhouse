@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byUrgency, dayLabel, dueLabel, dueStatus, groupByHorizon, longDay, longRange, urgency } from './format'
+import { byUrgency, dayLabel, dueLabel, dueStatus, longDay, longRange, reason, urgency } from './format'
 import type { TopicView } from './api'
 
 const base: TopicView = {
@@ -58,9 +58,12 @@ describe('urgency', () => {
   })
 })
 
-describe('groupByHorizon', () => {
-  it('keeps horizon order and skips empty groups', () => {
-    const groups = groupByHorizon([topic({ id: '1', horizon: 'someday' }), topic({ id: '2', horizon: 'today' })])
-    expect(groups.map((g) => g.id)).toEqual(['today', 'someday'])
+describe('reason', () => {
+  it('tells what is new first', () => {
+    expect(reason(topic({ claudeState: 'waiting_input', minutesReady: true }))).toEqual({ text: 'Claude has a question', action: 'Answer' })
+    expect(reason(topic({ minutesReady: true, late: true })).action).toBe('Read')
+    expect(reason(topic({ horizon: 'today', late: true })).text).toBe('Left from an earlier day')
+    expect(reason(topic({ horizon: 'today', next: '2026-12-14' })).text).toBe('Planned for Mon 14 Dec, back before that')
+    expect(reason(topic({ horizon: 'someday' })).text).toBe('')
   })
 })

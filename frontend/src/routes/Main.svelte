@@ -169,7 +169,7 @@
     {#if view === 'home'}
       <Home onopen={openFromHome} onedit={() => (view = 'greenhouses')} {menu} />
     {:else}
-      <header class="drag">
+      <header class="drag" class:over={view === 'topic' || view === 'harvested'} class:pane={view === 'topic'}>
         <button class="back no-drag" onclick={showHome}>‹ {{ day: 'Today', week: 'Week', month: 'Month' }[planner.zoom]}</button>
         <div class="no-drag">{@render menu()}</div>
       </header>
@@ -194,13 +194,19 @@
 
 <style>
   .window { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
-  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .page { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .page > :global(.home) { flex: 1; min-height: 0; }
   header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 6px 16px 0 84px; }
   .back { border: 0; background: none; color: var(--leaf); font-size: 15px; font-weight: 600; }
   nav { display: flex; gap: 2px; }
   nav button { padding: 5px 8px; }
   nav button:hover, nav .active { background: var(--hover); }
+  /* The panes of a topic go up to the top of the window. */
+  @media (min-width: 901px) {
+    .over { position: absolute; z-index: 2; inset: 0 0 auto; }
+    .pane nav { color: #fff; --hover: #ffffff24; }
+    .pane nav button { color: inherit; }
+  }
   main { flex: 1; min-width: 0; min-height: 0; }
   .recording { flex: none; padding: 8px 16px; border-top: 1px solid var(--line); }
   .recording:empty { display: none; }

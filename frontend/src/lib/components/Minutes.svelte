@@ -149,15 +149,19 @@
 
 <style>
   .minutes { flex: 1; min-height: 160px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  header { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px 2px 12px; border-bottom: 1px solid var(--line); background: var(--bg-sunken); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px 2px 12px; border-bottom: 1px solid var(--line); background: var(--bg-sunken); }
   .spacer { flex: 1; }
-  .text { flex: 1; overflow: auto; padding: 8px 12px; }
+  .text { container-type: inline-size; flex: 1; overflow: auto; padding: 8px 12px; }
   h3 { display: flex; align-items: center; gap: 4px; min-height: 26px; margin: 6px 0 2px; font-size: 13px; }
   h3 button { padding: 0 7px; }
   p { margin: 0 6px; }
   textarea { display: block; width: 100%; resize: none; border-color: transparent; background: transparent; padding: 4px 6px; overflow: hidden; }
   textarea:hover, textarea:focus, textarea:placeholder-shown { border-color: var(--line); background: var(--bg-elev); }
   .action { display: grid; grid-template-columns: 1fr 120px 130px 64px; align-items: start; gap: 6px; padding: 2px 0; }
+  @container (max-width: 560px) {
+    .action { grid-template-columns: minmax(0, 1fr) 124px auto; padding-bottom: 8px; }
+    .action textarea { grid-column: 1 / -1; }
+  }
   .planted { padding: 5px 0; text-align: center; }
   .error { margin: 6px 12px 0; color: var(--sun); }
 </style>

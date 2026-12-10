@@ -82,7 +82,7 @@
 
 <style>
   .transcript { flex: 1; min-height: 160px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  header { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px 2px 12px; border-bottom: 1px solid var(--line); background: var(--bg-sunken); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px 2px 12px; border-bottom: 1px solid var(--line); background: var(--bg-sunken); }
   .spacer { flex: 1; }
   .text { flex: 1; overflow: auto; padding: 8px 12px; }
   .segment { display: grid; grid-template-columns: 52px 58px 1fr; align-items: start; gap: 4px; }

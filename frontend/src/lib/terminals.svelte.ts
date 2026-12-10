@@ -10,32 +10,22 @@ import { Browser, Clipboard, Events } from '@wailsio/runtime'
 import { TerminalService, EVENT_TERM_DATA, EVENT_TERM_EXIT, type TermState } from './api'
 import { fromBase64, InputQueue, newPart, toBase64 } from './termstream'
 
-const light: ITheme = {
-  background: '#f3f7f4',
-  foreground: '#10231a',
-  cursor: '#0b6b3a',
-  cursorAccent: '#f3f7f4',
-  selectionBackground: '#4f8a4b40',
-  black: '#2d2a24', red: '#b0563f', green: '#4f8a4b', yellow: '#a87a22',
-  blue: '#46709a', magenta: '#9c5a7d', cyan: '#3f8584', white: '#d8d2c6',
-  brightBlack: '#8a8374', brightRed: '#c46a52', brightGreen: '#5f9d5a', brightYellow: '#c0902f',
-  brightBlue: '#5a86b0', brightMagenta: '#b06f92', brightCyan: '#4f9a98', brightWhite: '#f2eee6',
-}
-
-const dark: ITheme = {
-  background: '#0b130e',
-  foreground: '#e9e6de',
+/** The pane is dark in both appearances: --pane in app.css. */
+const colours: ITheme = {
+  foreground: '#e3efe7',
   cursor: '#7fd6a0',
-  cursorAccent: '#0b130e',
   selectionBackground: '#8cc47f40',
   black: '#2a2c27', red: '#d98a73', green: '#8cc47f', yellow: '#e0b65e',
   blue: '#86a9cf', magenta: '#cf98b6', cyan: '#7dc0bc', white: '#d6d2c8',
-  brightBlack: '#6c685e', brightRed: '#eaa38d', brightGreen: '#a6d79a', brightYellow: '#ecc97f',
+  brightBlack: '#8fa898', brightRed: '#eaa38d', brightGreen: '#a6d79a', brightYellow: '#ecc97f',
   brightBlue: '#a2c0e0', brightMagenta: '#e0b0ca', brightCyan: '#9ad3cf', brightWhite: '#f4f1ea',
 }
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
-const currentTheme = () => (darkQuery.matches ? dark : light)
+const currentTheme = (): ITheme => {
+  const background = darkQuery.matches ? '#06110b' : '#06301b'
+  return { ...colours, background, cursorAccent: background }
+}
 
 export class TopicTerminal {
   readonly topicId: string
@@ -69,6 +59,7 @@ export class TopicTerminal {
       scrollback: 5000,
       allowProposedApi: true,
       theme: currentTheme(),
+      minimumContrastRatio: 4.5, // whatever theme Claude Code uses
       // Option stays a compose key: it types | [ ] { } ~ on many layouts.
       macOptionIsMeta: false,
       macOptionClickForcesSelection: true,

@@ -1,32 +1,14 @@
 <!--
-  Internal page to tune the plants: every size at every vigor, then the
-  list of the menu bar window with made-up topics. With `wails3 dev` or `npm run dev` running,
+  Internal page to tune the plants: every size at every vigor. With `wails3 dev` or `npm run dev` running,
   open http://127.0.0.1:9245/#/demo in a browser.
 -->
 <script lang="ts">
-  import type { TopicView } from '../lib/api'
   import { SIZES } from '../lib/geometry'
   import Plant from '../lib/components/Plant.svelte'
-  import TopicList from '../lib/components/TopicList.svelte'
 
   const VIGORS = [1, 0.8, 0.65, 0.5, 0.35, 0.25, 0.15]
   let seed = $state(1)
   let bud = $state(false)
-
-  const titles = ['Write the RFC', 'Call the bank', 'Fix the DNS', 'Plan the trip to Lisbon with everyone', 'Taxes', 'Garden shed', 'Learn Rust', 'Photo album']
-  let topics = $derived(
-    Array.from({ length: 16 }, (_, i): TopicView => {
-      const state = ['none', 'waiting_input', 'none', 'done_unread', 'running', 'none', 'none', 'none'][i % 8]
-      return {
-        id: `demo-${seed}-${i}`, title: titles[i % titles.length], notes: '', folder: '',
-        horizon: ['today', 'week', 'month', 'someday'][i >> 2], dueDate: i === 6 ? '2020-01-01' : '',
-        claudeState: state, hasSession: false, bud: state === 'waiting_input' || state === 'done_unread',
-        size: SIZES[(i * 3 + 1) % 5], vigor: i === 5 ? 1 : VIGORS[(i * 2) % 7], wilting: false, minutesReady: false, next: i === 5 ? '2100-01-04' : '', late: false,
-        lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0,
-        greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: i, updatedAt: 0,
-      }
-    }),
-  )
 </script>
 
 <div class="demo">
@@ -50,9 +32,6 @@
       {/each}
     </tbody>
   </table>
-  <div class="views">
-    <aside><TopicList items={topics} onselect={() => {}} /></aside>
-  </div>
 </div>
 
 <style>
@@ -60,6 +39,4 @@
   .controls { display: flex; gap: 14px; align-items: center; margin: 0 0 8px; }
   th { font-weight: 500; color: var(--text-soft); }
   td div { display: flex; align-items: flex-end; }
-  .views { display: grid; grid-template-columns: 290px; margin-top: 20px; border: 1px solid var(--line); width: max-content; }
-  aside { background: var(--bg-sunken); padding: 12px 6px; }
 </style>

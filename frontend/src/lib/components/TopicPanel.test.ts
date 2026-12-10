@@ -44,7 +44,7 @@ const click = (label: string) => {
   b.click()
   flushSync()
 }
-const title = () => document.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value
+const title = () => document.querySelector<HTMLTextAreaElement>('[aria-label="Title"]')?.value
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })

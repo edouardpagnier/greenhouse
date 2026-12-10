@@ -1,9 +1,10 @@
 <!-- The topic's Claude Code terminal. The xterm view itself lives in
      terminals.svelte.ts and survives topic switches. -->
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { terminals } from '../terminals.svelte'
 
-  let { topicId, hasSession }: { topicId: string; hasSession: boolean } = $props()
+  let { topicId, hasSession, folder }: { topicId: string; hasSession: boolean; folder?: Snippet } = $props()
 
   let container: HTMLDivElement
   let term = $derived(terminals.get(topicId))
@@ -27,15 +28,10 @@
 
 <div class="terminal">
   <div class="bar">
-    <span class="faint">Claude Code</span>
+    <h2>Claude</h2>
+    <div class="folder">{@render folder?.()}</div>
     {#if term.running}
-      <span class="chip leaf">running</span>
-      <span class="spacer"></span>
-      <button class="ghost" onclick={() => term.stop()} disabled={term.busy} title="End the Claude Code process. The conversation can be resumed.">
-        End session
-      </button>
-    {:else}
-      <span class="spacer"></span>
+      <button onclick={() => term.stop()} disabled={term.busy} title="End the Claude Code process. The conversation can be resumed.">End session</button>
     {/if}
   </div>
   <div class="screen">
@@ -43,7 +39,7 @@
     {#if !term.running}
       <div class="overlay">
         {#if term.started}
-          <p class="muted">The session ended{term.exitCode > 0 && term.exitCode !== 129 ? ` (exit ${term.exitCode})` : ''}. The conversation is kept.</p>
+          <p>The session ended{term.exitCode > 0 && term.exitCode !== 129 ? ` (exit ${term.exitCode})` : ''}. The conversation is kept.</p>
         {/if}
         <button class="primary" onclick={() => term.start()} disabled={term.busy}>
           {term.busy ? 'Starting…' : startLabel}
@@ -55,44 +51,19 @@
 </div>
 
 <style>
-  .terminal {
-    flex: 1;
-    min-height: 160px;
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    overflow: hidden;
-    background: #f3f7f4;
-  }
-  @media (prefers-color-scheme: dark) {
-    .terminal { background: #0b130e; }
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 8px 4px 12px;
-    border-bottom: 1px solid var(--line);
-    background: var(--bg-sunken);
-    min-height: 32px;
-  }
-  .spacer { flex: 1; }
+  .terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 16px 6px 20px; }
+  h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .folder { flex: 1; min-width: 0; display: flex; }
+  .bar > button { background: var(--cell); border-color: transparent; color: inherit; }
+  .bar > button:hover { background: var(--cell-hover); }
   .screen { flex: 1; position: relative; min-height: 0; }
-  .host { position: absolute; inset: 6px 0 0 10px; }
+  .host { position: absolute; inset: 4px 4px 10px 20px; }
   .screen :global(.xterm-host) { height: 100%; width: 100%; }
   .screen :global(.xterm) { height: 100%; }
-  .overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    background: color-mix(in srgb, var(--bg) 70%, transparent);
-    z-index: 5;
-  }
+  .screen :global(.xterm-viewport) { background: none !important; } /* black around the last line */
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: color-mix(in srgb, var(--pane) 75%, transparent); z-index: 5; }
   .overlay p { margin: 0; }
+  .overlay button { padding: 10px 20px; border-radius: 10px; font-size: 15px; font-weight: 600; }
   .error { color: var(--sun); max-width: 80%; text-align: center; user-select: text; -webkit-user-select: text; }
 </style>
