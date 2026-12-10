@@ -27,14 +27,25 @@ Each topic is a plant:
 
 A topic has two dates that do not mix:
 
-- **Next** is the next time you work on it: a day, or just this week, this month
-  or someday. This is what places the topic. It rests until that day.
+- **Next** is the next time you work on it: a day, or someday. This is what
+  places the topic. It rests until that day.
 - **Due** is its deadline.
 
 *Done for today*, on the topics of the day, proposes the next one: half of the
 time left before the deadline, so more and more often, or a week later without
 one. It avoids weekends, or follows the days of the greenhouse. You can change it. Whatever you planned, a topic comes
 back two days before its deadline, and when Claude has something new for you.
+
+## Day, week and month
+
+The main window shows the topics of the day and what each one waits for. What is
+further away is in the green tray. Zoom out to the week or the month with ⌘2 and
+⌘3, and come back with ⌘1. Plants stand on the day you work on them, flags on
+deadlines. Drag a plant to another day, or to the tray, to plan it:
+*This week* and *Within a month* ask which day.
+
+The first time you open the window each day, it goes back to the topics of the
+day. This can be turned off in the settings.
 
 ## Claude Code sessions
 
@@ -112,11 +123,6 @@ between 22:00 and 08:00. Delays and quiet hours can be changed
 in the settings. From a notification, you can ask for another reminder later or
 leave the topic for tomorrow.
 
-## Morning review
-
-The first time you open the window each day, Greenhouse lists the topics that
-need a decision: today, later or harvested. It can be turned off in the settings.
-
 ## Privacy and security
 
 - Everything is stored locally (`~/Library/Application Support/Greenhouse`). No
@@ -169,7 +175,6 @@ internal/garden       topic lifecycle: plant, tend, plan, harvest, purge
 internal/plant        size (age) and vigor (attention) of a topic's plant, pure
 internal/prefs        user preferences and their defaults
 internal/remind       when to send a reminder, and the scheduler
-internal/review       topics that need a decision at the start of a day
 internal/search       finds words in topics and meetings
 internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories

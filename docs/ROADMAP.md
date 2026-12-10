@@ -24,7 +24,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 14 | Claude knows its topic: title, due date, notes, minutes | **Done** |
 | 15 | Meetings: telling voices apart | Waiting for recordings to try it on |
 | 16 | Morning review | **Done**, before step 15 |
-| 17 | New look and layout | In progress: part 1 of 4 done |
+| 17 | New look and layout | In progress: parts 1 to 3 of 4 done |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -412,7 +412,7 @@ What exists:
 - A voiceprint is biometric data: nothing is kept to recognise someone from one
   meeting to the next without a decision of the user.
 
-### Step 16: morning review (done)
+### Step 16: morning review (done, replaced by the home screen of step 17)
 
 - Opens by itself the first time the main window comes to the front each day, and
   from *Review* at the bottom of the list. Not when the user is opening a topic
@@ -432,9 +432,9 @@ What exists:
   tray on the right. The left side zooms out to a week or a month.
 - In four parts, the app being usable after each:
   1. **Next and *Done for today*** (done);
-  2. the new home for the day, with the tray, the new colours and the dark theme.
-     It replaces the review of step 16, which stays until then;
-  3. the week and the month, with drag and drop;
+  2. the new home for the day, with the tray, the new colours and the dark theme
+     (done). It replaces the review of step 16;
+  3. the week and the month, with drag and drop (done);
   4. the topic screen and the menu bar window.
 
 Part 1:
@@ -450,6 +450,27 @@ Part 1:
   First look at a topic: within 5 days. On weekdays, or the greenhouse's own days.
 - A topic comes back before its day two days before it is due, on the due date, for
   news from Claude and for minutes to read, unless the user planned it knowing that.
+
+Parts 2 and 3:
+
+- `frontend/src/lib/calendar.ts`, pure: where each topic goes at each zoom. The week
+  is seven days from today, the month five weeks from this Monday. The current day
+  starts at 4:00, as in the backend.
+- The sidebar is gone: the home screen, or one page with a way back to it. Planting
+  from the home screen stays there.
+- What was dealt with stays in the list until the next day, with *Undo* and another
+  day to choose. It is kept in memory only.
+- The first time the window comes to the front each day, it goes back to the day
+  (`garden.NewDay`), under the same conditions as the review had. Also when it stayed
+  in front overnight, unless the user has already done something that day.
+- With all greenhouses on screen, those whose own days leave out today are in the
+  tray, under *Day off*.
+- A topic left for this week or this month gets a day, asked where it is dropped:
+  without one, nothing would bring it back. *Next* only offers days and *Someday*.
+  Topics that have none (older ones, actions planted from minutes) say *Choose a day*.
+- Dragging uses pointer events, not HTML drag and drop. Past days take nothing.
+  *Next*, in the topic, does the same from the keyboard.
+- The typeface, Familjen Grotesk (OFL), is bundled: nothing is fetched at run time.
 
 ## Decisions
 
