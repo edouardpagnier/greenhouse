@@ -21,9 +21,9 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 11 | Meetings: local transcription | **Done** |
 | 12 | Meetings: minutes by Claude | **Done** |
 | 13 | Search in topics, notes, transcripts and minutes | **Done** |
-| 14 | Claude knows its topic: title, due date, notes, minutes | Planned |
-| 15 | Meetings: telling voices apart | Planned, starts with a trial |
-| 16 | Morning review | Planned |
+| 14 | Claude knows its topic: title, due date, notes, minutes | **Done** |
+| 15 | Meetings: telling voices apart | Waiting for recordings to try it on |
+| 16 | Morning review | In progress, before step 15 |
 | 17 | New look and layout | To explore together, no specification yet |
 
 What real meetings show to be wrong comes before new steps.
@@ -101,9 +101,10 @@ What exists:
   32-byte random token generated at each start (header `X-Greenhouse-Token`,
   constant-time comparison), `Host` header check, body limited to 64 KB.
 - `internal/hooks`, relay: `greenhouse hook`, dispatched in `main.go` before
-  `desktop.Run`. 2 s for everything, prints nothing, always exits 0. It
+  `desktop.Run`. 2 s for everything, always exits 0. It
   forwards only the event name, the `SessionStart` source and the
-  notification type: prompts and answers never leave it.
+  notification type: prompts and answers never leave it. Since step 14 it prints
+  the briefing of the topic.
 - One `--settings` file per topic in `run/` (0600, no secret), rewritten at
   every launch and cleaned at startup. Port and token come from the
   environment.
@@ -381,16 +382,26 @@ What exists:
 - Harvested topics can now be opened, from the search or the herbarium, to read
   their notes and meetings.
 
-### Step 14: Claude knows its topic
+### Step 14: Claude knows its topic (done)
 
-- A session starts with the topic in context, without any action: title, due
-  date, notes, and the minutes of its meetings. Also when it is resumed, with
-  what changed since.
-- Nothing is written in the topic's folder, which may be a shared repository.
-- To settle: how much to give when a topic has many meetings.
-- **Trade-off to review**: minutes come from what other people said, and a
-  topic's session has tools. They must be presented as information, never as
-  instructions, and Claude Code's permission prompts stay as they are.
+- `internal/briefing`: title, due date, notes and minutes, latest meeting first.
+  Never the transcripts. A setting turns it off.
+- Given by the `SessionStart` hook: when a session starts, is resumed, cleared or
+  compacted. Nothing is written in the topic's folder, nor in a system prompt,
+  which Claude Code would not refresh on resume.
+- While a session is open, `UserPromptSubmit` gives what changed since: new
+  minutes, edited notes, something deleted. Nothing when nothing changed.
+- Claude Code keeps 10,000 characters per hook. Three hooks share the briefing,
+  about 15 to 20 meetings; Claude is told how many older ones are missing.
+- The hook server now returns contents, so its token is different for each topic
+  (HMAC of a secret renewed at each start): a session cannot read another topic.
+- **Trade-offs**: notes and minutes are sent to Anthropic with the conversation,
+  and Claude Code keeps them in its own history, which deleting a meeting in
+  Greenhouse does not change. Minutes come from what other people said and the
+  session has tools: they are presented as reference material, never as
+  instructions, and permission prompts are unchanged. Tried with a real session
+  and a command hidden in minutes: refused, and reported to the user. This
+  lowers the risk without removing it.
 
 ### Step 15: telling voices apart
 

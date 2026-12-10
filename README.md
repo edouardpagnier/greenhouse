@@ -50,6 +50,12 @@ tells the app when Claude starts working, finishes or needs an answer. Only
 the kind of event is sent, never your prompts or Claude's answers. If your
 Claude Code settings disable hooks, sessions still work, without buds.
 
+### What Claude knows
+
+A session knows its topic from the start: title, due date, notes and the minutes
+of its meetings. It is also told when they change. They go to Anthropic with the
+conversation, and stay in Claude Code's history. The settings can turn this off.
+
 ## Greenhouses
 
 Sort your topics into several greenhouses (work, personal…), and show one or
@@ -149,6 +155,7 @@ internal/search       finds words in topics and meetings
 internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories
 internal/term         pseudo-terminals (creack/pty) with a bounded scrollback
+internal/briefing     what a session is told about its topic
 internal/claude       Claude Code command line, environment and session lookup
 internal/hooks        hook settings, `greenhouse hook` relay and local server
 internal/session      starts or resumes a topic's session; typing tends the topic
