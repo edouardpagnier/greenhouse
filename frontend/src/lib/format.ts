@@ -52,6 +52,25 @@ export function dayOf(ms: number): string {
   return ms ? shortDate(localDay(new Date(ms))) : ''
 }
 
+const dateOf = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+/** Thursday 10 December. */
+export function longDay(day: string): string {
+  const d = dateOf(day)
+  return `${d.toLocaleDateString(LOCALE, { weekday: 'long' })} ${d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })}`
+}
+
+/** 10 to 16 December, 7 December to 10 January. */
+export function longRange(from: string, to: string): string {
+  const long: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }
+  const same = from.slice(0, 7) === to.slice(0, 7)
+  const start = same ? String(dateOf(from).getDate()) : dateOf(from).toLocaleDateString(LOCALE, long)
+  return `${start} to ${dateOf(to).toLocaleDateString(LOCALE, long)}`
+}
+
 /** Weekday and date of a day: Mon 14 Dec. */
 export function dayLabel(day: string): string {
   const [y, m, d] = day.split('-').map(Number)
@@ -85,12 +104,12 @@ export function claudeStateLabel(state: string): string {
 }
 
 /**
- * Urgency rank, lower first: waiting_input > done_unread > overdue >
+ * Urgency rank, lower first: waiting_input > done_unread or minutes > overdue >
  * due today > wilting > the rest.
  */
 export function urgency(t: TopicView, today = localDay()): number {
   if (t.claudeState === 'waiting_input') return 0
-  if (t.claudeState === 'done_unread') return 1
+  if (t.claudeState === 'done_unread' || t.minutesReady) return 1
   if (dueStatus(t.dueDate, today) === 'overdue') return 2
   if (dueStatus(t.dueDate, today) === 'today') return 3
   if (t.wilting) return 4

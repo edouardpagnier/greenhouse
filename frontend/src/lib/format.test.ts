@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byUrgency, dayLabel, dueLabel, dueStatus, groupByHorizon, urgency } from './format'
+import { byUrgency, dayLabel, dueLabel, dueStatus, groupByHorizon, longDay, longRange, urgency } from './format'
 import type { TopicView } from './api'
 
 const base: TopicView = {
@@ -25,6 +25,9 @@ describe('dates', () => {
   it('are in English whatever the system language', () => {
     expect(dueLabel('2026-01-01', '2026-12-09')).toBe('was due 1 Jan')
     expect(dayLabel('2026-12-14')).toBe('Mon 14 Dec')
+    expect(longDay('2026-12-10')).toBe('Thursday 10 December')
+    expect(longRange('2026-12-10', '2026-12-16')).toBe('10 to 16 December')
+    expect(longRange('2026-12-07', '2027-01-10')).toBe('7 December to 10 January')
   })
 })
 
