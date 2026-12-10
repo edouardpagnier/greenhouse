@@ -22,8 +22,9 @@ import (
 // maxBody bounds a request body. The relay sends a few hundred bytes.
 const maxBody = 64 << 10
 
-// Handler receives the state changes reported by sessions.
-type Handler func(ctx context.Context, topicID string, in domain.ClaudeInput)
+// Handler receives what sessions report. The input is "" when only the helpers
+// changed.
+type Handler func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers)
 
 // Briefer returns what Claude should know about a topic, or "".
 type Briefer interface {
@@ -128,9 +129,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if in, ok := p.input(); ok && p.Page == 0 {
+	in, ok := p.input()
+	if h := p.helpers(); p.Page == 0 && (ok || h.Started != "" || h.Stopped != "") {
 		// The relay may give up waiting: the event still counts.
-		s.handle(context.WithoutCancel(r.Context()), p.TopicID, in)
+		s.handle(context.WithoutCancel(r.Context()), p.TopicID, in, h)
 	}
 	text := ""
 	if s.brief != nil {

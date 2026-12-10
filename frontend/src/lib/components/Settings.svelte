@@ -221,6 +221,14 @@
           Its session knows the title, due date, notes and minutes of the topic, and what changes. They are sent to
           Anthropic with the conversation.
         </p>
+        <label class="row">
+          <span>Claude looks after the topic</span>
+          <input type="checkbox" checked={settings.manager} onchange={(e) => save({ manager: e.currentTarget.checked })} />
+        </label>
+        <p class="hint">
+          It follows what is left to do, and hands long work to helpers while you keep talking to it. Helpers use your
+          Claude plan too. Applies to new sessions.
+        </p>
       </section>
 
       <button onclick={restoreDefaults}>Restore defaults</button>

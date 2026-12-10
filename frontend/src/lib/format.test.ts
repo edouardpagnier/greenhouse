@@ -3,7 +3,7 @@ import { byUrgency, dayLabel, dueLabel, dueStatus, longDay, longRange, reason, u
 import type { TopicView } from './api'
 
 const base: TopicView = {
-  id: 'x', title: 't', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
+  id: 'x', title: 't', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
   hasSession: false, lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
   greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 0, updatedAt: 0, bud: false, minutesReady: false,
   size: 'sprout', vigor: 1, wilting: false,
@@ -65,5 +65,7 @@ describe('reason', () => {
     expect(reason(topic({ horizon: 'today', late: true })).text).toBe('Left from an earlier day')
     expect(reason(topic({ horizon: 'today', next: '2026-12-14' })).text).toBe('Planned for Mon 14 Dec, back before that')
     expect(reason(topic({ horizon: 'someday' })).text).toBe('')
+    expect(reason(topic({ claudeState: 'running', helpers: 1 })).text).toBe('Claude is working, with 1 helper')
+    expect(reason(topic({ claudeState: 'running', helpers: 2 })).text).toBe('Claude is working, with 2 helpers')
   })
 })

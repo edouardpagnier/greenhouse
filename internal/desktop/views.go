@@ -27,6 +27,8 @@ type TopicView struct {
 
 	ClaudeState string `json:"claudeState"`
 	HasSession  bool   `json:"hasSession"`
+	// Helpers is how many subagents work for Claude.
+	Helpers int `json:"helpers"`
 
 	LastUserActivityAt int64 `json:"lastUserActivityAt"`
 	LastClaudeEventAt  int64 `json:"lastClaudeEventAt"`

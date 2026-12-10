@@ -87,8 +87,8 @@ func Run(assets fs.FS) error {
 	)
 	name := func(ctx context.Context) string { return userName(g.Prefs(ctx)) }
 	brief := &briefing.Service{Store: st, Enabled: func(ctx context.Context) bool { return g.Prefs(ctx).Briefing }, Name: name, Log: logger}
-	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput) {
-		sessions.HookEvent(ctx, topicID, in)
+	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers) {
+		sessions.HookEvent(ctx, topicID, in, h)
 	}, brief, logger)
 	if err != nil {
 		return err
@@ -121,12 +121,19 @@ func Run(assets fs.FS) error {
 	}
 	claudeDir := claude.ConfigDir(os.Environ())
 	sessions = session.New(session.Config{
-		Garden:     g,
-		Terminals:  terms,
-		Launcher:   launcher,
-		Hooks:      injector,
-		Transcript: func(id string) claude.Transcript { return claude.FindTranscript(claudeDir, id) },
-		Log:        logger,
+		Garden:    g,
+		Terminals: terms,
+		Launcher:  launcher,
+		Hooks:     injector,
+		SystemPrompt: func(ctx context.Context) string {
+			if g.Prefs(ctx).Manager {
+				return claude.Manager
+			}
+			return ""
+		},
+		HelpersChanged: pub.TopicsChanged,
+		Transcript:     func(id string) claude.Transcript { return claude.FindTranscript(claudeDir, id) },
+		Log:            logger,
 	})
 
 	recorder := &meeting.Recorder{

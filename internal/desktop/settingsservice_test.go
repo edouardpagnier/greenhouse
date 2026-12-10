@@ -14,7 +14,7 @@ func TestSettingsViewKeepsEveryPreference(t *testing.T) {
 		WiltAfterMinutes: map[domain.Horizon]int{
 			domain.HorizonToday: 2, domain.HorizonWeek: 3, domain.HorizonMonth: 4, domain.HorizonSomeday: 5,
 		},
-		QuietHours: true, QuietFrom: "21:00", QuietTo: "07:00", Minutes: true, Briefing: true, Review: true, Shortcut: "Cmd+P", ClaudeBinary: "/bin/claude",
+		QuietHours: true, QuietFrom: "21:00", QuietTo: "07:00", Minutes: true, Briefing: true, Manager: true, Review: true, Shortcut: "Cmd+P", ClaudeBinary: "/bin/claude",
 	}
 	v := reflect.ValueOf(p)
 	for i := range v.NumField() {

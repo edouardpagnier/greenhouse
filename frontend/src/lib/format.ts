@@ -98,7 +98,7 @@ export function reason(t: TopicView): { text: string; action?: string } {
   if (t.claudeState === 'waiting_input') return { text: 'Claude has a question', action: 'Answer' }
   if (t.claudeState === 'done_unread') return { text: 'Claude has finished', action: 'See' }
   if (t.minutesReady) return { text: 'Minutes to read', action: 'Read' }
-  if (t.claudeState === 'running') return { text: 'Claude is working' }
+  if (t.claudeState === 'running') return { text: t.helpers ? `Claude is working, with ${t.helpers} ${t.helpers === 1 ? 'helper' : 'helpers'}` : 'Claude is working' }
   if (t.horizon !== 'today') return { text: '' }
   if (t.next) return { text: `Planned for ${dayLabel(t.next)}, back before that` }
   return { text: t.late ? 'Left from an earlier day' : 'Planned for today' }

@@ -89,6 +89,8 @@ func settingsJSON(executable string, pages int) ([]byte, error) {
 			"StopFailure":      every,
 			"Notification":     {{Matcher: "permission_prompt|elicitation_dialog|elicitation_url_dialog", Hooks: run}},
 			"SessionEnd":       every,
+			"SubagentStart":    every,
+			"SubagentStop":     every,
 		},
 	}, "", "  ")
 }

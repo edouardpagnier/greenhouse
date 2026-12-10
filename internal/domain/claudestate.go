@@ -9,6 +9,7 @@ const (
 	InputSessionStart ClaudeInput = "session_start" // the session is ready
 	InputPrompt       ClaudeInput = "prompt"        // the user sent a prompt
 	InputStop         ClaudeInput = "stop"          // Claude finished its turn, or gave up on an error
+	InputDelegated    ClaudeInput = "delegated"     // Claude finished its turn, and waits for its helpers
 	InputNeedsAnswer  ClaudeInput = "needs_answer"  // Claude shows a permission prompt or a question
 	InputTyping       ClaudeInput = "typing"        // the user types in the terminal
 	InputInterrupt    ClaudeInput = "interrupt"     // the user stopped Claude, or refused what it asked
@@ -17,6 +18,14 @@ const (
 	InputExit         ClaudeInput = "exit"          // the process ended
 )
 
+// Helpers is what a hook says about the subagents of a session.
+type Helpers struct {
+	Started, Stopped string // the id of one of them, or ""
+	// Running lists all those at work, when Known.
+	Running []string
+	Known   bool
+}
+
 // NextClaudeState is the state machine behind buds. foreground tells whether
 // the user is looking at the topic: what finishes under their eyes is
 // already read.
@@ -24,7 +33,7 @@ func NextClaudeState(cur ClaudeState, in ClaudeInput, foreground bool) ClaudeSta
 	switch in {
 	case InputSessionStart:
 		return ClaudeIdle
-	case InputPrompt:
+	case InputPrompt, InputDelegated: // helpers report to Claude, which goes on by itself
 		return ClaudeRunning
 	case InputStop:
 		if foreground {

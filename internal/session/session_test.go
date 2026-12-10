@@ -250,8 +250,8 @@ func TestBudFollowsForeground(t *testing.T) {
 	f.svc.Open(ctx, b.ID, 80, 24)
 	f.svc.SetForeground(ctx, a.ID)
 	for _, id := range []string{a.ID, b.ID} {
-		f.svc.HookEvent(ctx, id, domain.InputPrompt)
-		f.svc.HookEvent(ctx, id, domain.InputStop)
+		f.svc.HookEvent(ctx, id, domain.InputPrompt, domain.Helpers{})
+		f.svc.HookEvent(ctx, id, domain.InputStop, domain.Helpers{})
 	}
 	if got := f.state(t, a.ID); got != domain.ClaudeIdle {
 		t.Errorf("foreground topic is %s", got)
@@ -265,7 +265,7 @@ func TestBudFollowsForeground(t *testing.T) {
 	}
 	// The window loses focus: nothing is in the foreground any more.
 	f.svc.SetForeground(ctx, "")
-	f.svc.HookEvent(ctx, b.ID, domain.InputStop)
+	f.svc.HookEvent(ctx, b.ID, domain.InputStop, domain.Helpers{})
 	if got := f.state(t, b.ID); got != domain.ClaudeDoneUnread {
 		t.Errorf("after focus loss: %s", got)
 	}
@@ -276,7 +276,7 @@ func TestTypingAnswersClaude(t *testing.T) {
 	ctx := context.Background()
 	tp, _ := f.g.Plant(ctx, "Topic", "")
 	f.svc.Open(ctx, tp.ID, 80, 24)
-	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer)
+	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer, domain.Helpers{})
 
 	// Selecting the topic is not an answer, even if xterm reports the focus.
 	f.svc.SetForeground(ctx, tp.ID)
@@ -316,7 +316,7 @@ func TestInterruptingClaude(t *testing.T) {
 			f.terms.output = c.output
 			f.terms.mu.Unlock()
 			for _, in := range c.before {
-				f.svc.HookEvent(ctx, tp.ID, in)
+				f.svc.HookEvent(ctx, tp.ID, in, domain.Helpers{})
 			}
 			if err := f.svc.Input(ctx, tp.ID, []byte(c.key)); err != nil {
 				t.Fatal(err)
@@ -338,10 +338,10 @@ func TestExitClearsStateAndLateEventsAreIgnored(t *testing.T) {
 	ctx := context.Background()
 	tp, _ := f.g.Plant(ctx, "Topic", "")
 	f.svc.Open(ctx, tp.ID, 80, 24)
-	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer)
+	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer, domain.Helpers{})
 	f.svc.Stop(tp.ID)
 	f.svc.Exited(ctx, tp.ID)
-	f.svc.HookEvent(ctx, tp.ID, domain.InputStop)
+	f.svc.HookEvent(ctx, tp.ID, domain.InputStop, domain.Helpers{})
 	if got := f.state(t, tp.ID); got != domain.ClaudeNone {
 		t.Fatalf("state %s", got)
 	}
@@ -386,5 +386,49 @@ func TestOpenNewLeavesTheConversation(t *testing.T) {
 	f.svc.Stop(tp.ID)
 	if _, err := f.svc.Open(ctx, tp.ID, 80, 24); err != nil || !slices.Equal(f.terms.started[2].Args, []string{"--resume", id()}) {
 		t.Fatalf("%v %v", f.terms.started[2].Args, err)
+	}
+}
+
+func TestHelpersKeepClaudeWorking(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tp, _ := f.g.Plant(ctx, "Topic", "")
+	changes := 0
+	f.svc.cfg.HelpersChanged = func() { changes++ }
+	if _, err := f.svc.Open(ctx, tp.ID, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range []struct {
+		in    domain.ClaudeInput
+		h     domain.Helpers
+		state domain.ClaudeState
+		n     int
+	}{
+		{domain.InputPrompt, domain.Helpers{}, domain.ClaudeRunning, 0},
+		{"", domain.Helpers{Started: "a"}, domain.ClaudeRunning, 1},
+		{"", domain.Helpers{Started: "b"}, domain.ClaudeRunning, 2},
+		{domain.InputStop, domain.Helpers{Known: true, Running: []string{"a", "b"}}, domain.ClaudeRunning, 2},
+		{"", domain.Helpers{Stopped: "unknown"}, domain.ClaudeRunning, 2},
+		// b asks for a permission while a reports.
+		{domain.InputNeedsAnswer, domain.Helpers{}, domain.ClaudeWaitingInput, 2},
+		{"", domain.Helpers{Stopped: "a"}, domain.ClaudeWaitingInput, 1},
+		{domain.InputPrompt, domain.Helpers{}, domain.ClaudeWaitingInput, 1},
+		{domain.InputStop, domain.Helpers{Known: true, Running: []string{"b"}}, domain.ClaudeWaitingInput, 1},
+		// The last word is Claude's. A helper whose end was missed is forgotten.
+		{domain.InputStop, domain.Helpers{Known: true}, domain.ClaudeDoneUnread, 0},
+	} {
+		f.svc.HookEvent(ctx, tp.ID, c.in, c.h)
+		got, _ := f.g.Get(ctx, tp.ID)
+		if got.ClaudeState != c.state || f.svc.Helpers(tp.ID) != c.n {
+			t.Fatalf("%d: %s with %d helpers", i, got.ClaudeState, f.svc.Helpers(tp.ID))
+		}
+	}
+	if changes != 4 {
+		t.Errorf("%d changes", changes)
+	}
+	f.svc.HookEvent(ctx, tp.ID, "", domain.Helpers{Started: "c"})
+	f.svc.Exited(ctx, tp.ID)
+	if f.svc.Helpers(tp.ID) != 0 {
+		t.Error("helpers outlive the session")
 	}
 }

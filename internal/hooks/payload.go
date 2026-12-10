@@ -27,8 +27,45 @@ type Payload struct {
 	Event            string `json:"hook_event_name"`
 	Source           string `json:"source,omitempty"`            // SessionStart
 	NotificationType string `json:"notification_type,omitempty"` // Notification
+	// The subagent that started or stopped. Claude Code also runs some of its
+	// own, without a type.
+	AgentID   string `json:"agent_id,omitempty"`
+	AgentType string `json:"agent_type,omitempty"`
+	// Tasks are still at work when Claude finishes its turn (Stop).
+	Tasks []task `json:"background_tasks,omitempty"`
 	// Page of the briefing to return. Only page 0 reports the event.
 	Page int `json:"greenhouse_page,omitempty"`
+}
+
+// task leaves out the description and the command.
+type task struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Status string `json:"status"`
+}
+
+// helpers returns what the event says about subagents. Other tasks do not
+// count: a server left running does not mean that Claude is working.
+func (p Payload) helpers() domain.Helpers {
+	switch p.Event {
+	case "SubagentStart":
+		if p.AgentType != "" {
+			return domain.Helpers{Started: p.AgentID}
+		}
+	case "SubagentStop":
+		return domain.Helpers{Stopped: p.AgentID}
+	case "Stop":
+		h := domain.Helpers{Known: true}
+		for _, t := range p.Tasks {
+			if t.Type == "subagent" && t.Status == "running" {
+				h.Running = append(h.Running, t.ID)
+			}
+		}
+		return h
+	case "SessionStart":
+		return domain.Helpers{Known: p.Source != "compact"}
+	}
+	return domain.Helpers{}
 }
 
 // answer is what the server returns when it has something for Claude.

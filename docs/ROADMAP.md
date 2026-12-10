@@ -493,6 +493,23 @@ Part 4:
   `--plugin-dir` for the sessions of topics only. A theme chosen with `/theme` does not
   apply in Greenhouse. Tips are off.
 
+### Step 18: Claude looks after the topic (done)
+
+- `claude.Manager`, added to the system prompt: the session follows the topic, does short
+  work itself and hands long work to Claude Code's own subagents, in the background. The
+  user only talks to the session. A setting turns it off.
+- A conversation keeps the system prompt it started with until it is compacted: the role
+  applies to new sessions.
+- `Stop` lists the tasks still at work. With subagents among them the topic stays *working*
+  instead of *finished*; the day screen tells how many helpers there are. Other background
+  tasks, such as a server, do not count. Ids only: descriptions never leave the relay.
+- A helper's permission prompt shows in the session and makes the topic ask, as before.
+- **Trade-offs**: subagents use the same plan, on top of the session. They have the
+  permissions of the session, no more; the role tells Claude to keep for itself what is hard
+  to undo or seen by others, which is an instruction and not a barrier.
+- Tried with Claude Code 2.1.341: a short question, long work handed over, a question
+  meanwhile, a permission refused, helpers stopped by hand.
+
 ## Decisions
 
 - **Distribution**: the app is for its maintainer for now. The Developer ID

@@ -52,8 +52,8 @@ func TestCommandArgsAndEnv(t *testing.T) {
 	}
 
 	l.PluginDir = "/run/look"
-	got, _ = l.Command(Options{SessionID: sid, Resume: true})
-	if want := []string{"--resume", sid, "--plugin-dir", "/run/look"}; !slices.Equal(got.Args, want) {
+	got, _ = l.Command(Options{SessionID: sid, Resume: true, SystemPrompt: "role"})
+	if want := []string{"--resume", sid, "--append-system-prompt", "role", "--plugin-dir", "/run/look"}; !slices.Equal(got.Args, want) {
 		t.Errorf("resume args %v", got.Args)
 	}
 	if _, err := l.Command(Options{SessionID: "../x"}); err == nil {

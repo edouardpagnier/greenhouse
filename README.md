@@ -73,6 +73,12 @@ tells the app when Claude starts working, finishes or needs an answer. Only
 the kind of event is sent, never your prompts or Claude's answers. If your
 Claude Code settings disable hooks, sessions still work, without buds.
 
+### Helpers
+
+Claude looks after the topic: it does short work itself, and hands long work to
+subagents while you keep talking to it. The topic counts as finished only once they
+are done. They use your Claude plan too; a setting turns this off.
+
 ### What Claude knows
 
 A session knows its topic from the start: title, due date, notes and the minutes

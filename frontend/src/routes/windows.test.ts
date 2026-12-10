@@ -56,14 +56,14 @@ import { planner } from '../lib/planner.svelte'
 import { topics } from '../lib/topics.svelte'
 
 const topic: TopicView = {
-  id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
+  id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
   hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
   greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false,
   size: 'sprout', vigor: 1, wilting: false,
 }
 const defaults: SettingsView = {
   name: '', reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
-  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true, briefing: true, review: true,
+  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true, briefing: true, manager: true, review: true,
 }
 
 const greenhouse = (id: string, name: string, color: string): GreenhouseInfo => ({

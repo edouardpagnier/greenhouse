@@ -4,7 +4,7 @@ import { addDays, currentDay, isWeekend, layout, monthOf, weekOf, type Zoom } fr
 
 const today = '2026-12-10' // a Thursday
 const topic = (id: string, p: Partial<TopicView>): TopicView => ({
-  id, title: id, notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', hasSession: false,
+  id, title: id, notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0, hasSession: false,
   lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false, greenhouseId: 'g1', status: 'active',
   harvestedAt: 0, createdAt: 0, updatedAt: 0, bud: false, minutesReady: false, size: 'sprout', vigor: 1, wilting: false, ...p,
 })

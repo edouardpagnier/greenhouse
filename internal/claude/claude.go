@@ -41,6 +41,9 @@ type Options struct {
 	// --settings. Claude Code does not remember it across resumes, so it
 	// must be passed every time.
 	SettingsPath string
+	// SystemPrompt is added to Claude Code's own. A conversation keeps the one it
+	// started with until it is compacted. Other processes can read it.
+	SystemPrompt string
 	// Extra environment variables (KEY=value).
 	Env []string
 }
@@ -94,6 +97,9 @@ func (l *Launcher) Command(o Options) (Launch, error) {
 	}
 	if o.SettingsPath != "" {
 		args = append(args, "--settings", o.SettingsPath)
+	}
+	if o.SystemPrompt != "" {
+		args = append(args, "--append-system-prompt", o.SystemPrompt)
 	}
 	if l.PluginDir != "" {
 		args = append(args, "--plugin-dir", l.PluginDir)

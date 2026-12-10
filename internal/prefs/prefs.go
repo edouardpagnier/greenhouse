@@ -39,6 +39,9 @@ type Prefs struct {
 	// Briefing gives each Claude session its topic: title, due date, notes and
 	// minutes.
 	Briefing bool `json:"briefing"`
+	// Manager lets each Claude session look after its topic, and hand long work to
+	// subagents.
+	Manager bool `json:"manager"`
 	// Review goes back to the topics of the day, once a day.
 	Review bool `json:"review"`
 	// Shortcut opens the quick plant window from anywhere, e.g.
@@ -64,7 +67,7 @@ func Default() Prefs {
 	p := Prefs{
 		Reminders: true, DoneAfterMinutes: 10, WiltAfterMinutes: map[domain.Horizon]int{},
 		QuietHours: true, QuietFrom: "22:00", QuietTo: "08:00",
-		Minutes: true, Briefing: true, Review: true, Shortcut: DefaultShortcut,
+		Minutes: true, Briefing: true, Manager: true, Review: true, Shortcut: DefaultShortcut,
 	}
 	for h, d := range plant.DefaultDelays {
 		p.WiltAfterMinutes[h] = int(d / time.Minute)

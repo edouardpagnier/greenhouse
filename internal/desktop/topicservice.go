@@ -24,11 +24,17 @@ type TopicService struct {
 }
 
 func (s *TopicService) view(ctx context.Context, t domain.Topic) TopicView {
-	return toView(t, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+	v := toView(t, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+	v.Helpers = s.sessions.Helpers(t.ID)
+	return v
 }
 
 func (s *TopicService) views(ctx context.Context, ts []domain.Topic) []TopicView {
-	return toViews(ts, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+	out := toViews(ts, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+	for i := range out {
+		out[i].Helpers = s.sessions.Helpers(out[i].ID)
+	}
+	return out
 }
 
 // Active lists growing topics.

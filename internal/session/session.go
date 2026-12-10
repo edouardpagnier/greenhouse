@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -47,6 +48,11 @@ type Config struct {
 	Terminals Terminals
 	Launcher  Launcher
 	Hooks     Hooks
+	// SystemPrompt returns what to add to the system prompt, or "". Optional.
+	SystemPrompt func(context.Context) string
+	// HelpersChanged is called when a topic has more or fewer helpers at work.
+	// Optional.
+	HelpersChanged func()
 	// Transcript tells what Claude Code has stored for a session id (see
 	// claude.FindTranscript).
 	Transcript func(sessionID string) claude.Transcript
@@ -77,6 +83,7 @@ type Service struct {
 	foreground string                        // topic the user is looking at, or ""
 	states     map[string]domain.ClaudeState // last known, so typing stays cheap
 	settling   map[string]*time.Timer        // pending checks for an interruption
+	helpers    map[string]map[string]bool    // ids of the subagents at work
 }
 
 // New returns a Service.
@@ -96,7 +103,7 @@ func New(cfg Config) *Service {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Service{cfg: cfg, lastTend: map[string]time.Time{}, states: map[string]domain.ClaudeState{}, settling: map[string]*time.Timer{}}
+	return &Service{cfg: cfg, lastTend: map[string]time.Time{}, states: map[string]domain.ClaudeState{}, settling: map[string]*time.Timer{}, helpers: map[string]map[string]bool{}}
 }
 
 // Open makes sure the topic's Claude Code session runs, starting it (or
@@ -153,6 +160,9 @@ func (s *Service) open(ctx context.Context, topicID string, cols, rows uint16) (
 		SessionID: *t.ClaudeSessionID,
 		Resume:    transcript == claude.TranscriptResumable,
 		Env:       []string{claude.EnvTopicID + "=" + topicID},
+	}
+	if s.cfg.SystemPrompt != nil {
+		opts.SystemPrompt = s.cfg.SystemPrompt(ctx)
 	}
 	if s.cfg.Hooks != nil {
 		path, env, err := s.cfg.Hooks.Settings(topicID)
@@ -224,20 +234,62 @@ func (s *Service) settle(ctx context.Context, topicID string) {
 	}
 }
 
-// HookEvent applies what a session's hooks report.
-func (s *Service) HookEvent(ctx context.Context, topicID string, in domain.ClaudeInput) {
+// HookEvent applies what a session's hooks report. in may be "".
+func (s *Service) HookEvent(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	if !s.cfg.Terminals.Running(topicID) {
 		return // a late event of a session that ended
 	}
-	s.apply(ctx, topicID, in)
+	s.setHelpers(topicID, h)
+	if len(s.helpers[topicID]) > 0 {
+		if in == domain.InputStop {
+			in = domain.InputDelegated
+		}
+		// One helper waits for the user while Claude hears from another: the
+		// question is still there.
+		if s.states[topicID] == domain.ClaudeWaitingInput && (in == domain.InputDelegated || in == domain.InputPrompt) {
+			return
+		}
+	}
+	if in != "" {
+		s.apply(ctx, topicID, in)
+	}
+}
+
+// Helpers returns how many subagents work for the topic's session.
+func (s *Service) Helpers(topicID string) int {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	return len(s.helpers[topicID])
+}
+
+// setHelpers updates the subagents at work. s.stateMu must be held.
+func (s *Service) setHelpers(topicID string, h domain.Helpers) {
+	before := len(s.helpers[topicID])
+	if h.Known {
+		delete(s.helpers, topicID)
+	}
+	for _, id := range append(slices.Clone(h.Running), h.Started) {
+		if id == "" {
+			continue
+		}
+		if s.helpers[topicID] == nil {
+			s.helpers[topicID] = map[string]bool{}
+		}
+		s.helpers[topicID][id] = true
+	}
+	delete(s.helpers[topicID], h.Stopped)
+	if len(s.helpers[topicID]) != before && s.cfg.HelpersChanged != nil {
+		s.cfg.HelpersChanged()
+	}
 }
 
 // Exited records that the topic's process ended.
 func (s *Service) Exited(ctx context.Context, topicID string) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	s.setHelpers(topicID, domain.Helpers{Known: true})
 	s.apply(ctx, topicID, domain.InputExit)
 }
 

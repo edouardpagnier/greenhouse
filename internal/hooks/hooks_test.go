@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -32,10 +33,15 @@ func (fakeBriefer) Start(_ context.Context, id string, page int) string {
 }
 func (fakeBriefer) Changes(context.Context, string) string { return "" }
 
+var last domain.Helpers
+
 func listen(t *testing.T) (*Server, chan got) {
 	t.Helper()
 	ch := make(chan got, 10)
-	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput) { ch <- got{id, in} }, fakeBriefer{}, nil)
+	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput, h domain.Helpers) {
+		ch <- got{id, in}
+		last = h
+	}, fakeBriefer{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +89,31 @@ func TestRelayToServer(t *testing.T) {
 				t.Errorf("%.80s: nothing received", c.stdin)
 			}
 		}
+	}
+}
+
+func TestRelayReportsHelpers(t *testing.T) {
+	s, ch := listen(t)
+	for _, c := range []struct {
+		stdin string
+		in    domain.ClaudeInput
+		want  domain.Helpers
+	}{
+		{`{"hook_event_name":"SubagentStart","agent_id":"a","agent_type":"Explore"}`, "", domain.Helpers{Started: "a"}},
+		{`{"hook_event_name":"SubagentStop","agent_id":"a","agent_type":"Explore"}`, "", domain.Helpers{Stopped: "a"}},
+		{`{"hook_event_name":"Stop","background_tasks":[{"id":"a","type":"subagent","status":"running"},
+			{"id":"b","type":"subagent","status":"completed"},{"id":"c","type":"shell","status":"running"}]}`,
+			domain.InputStop, domain.Helpers{Known: true, Running: []string{"a"}}},
+	} {
+		Relay(nil, strings.NewReader(c.stdin), io.Discard, envOf(s), RelayTimeout)
+		if g := <-ch; g.in != c.in || !reflect.DeepEqual(last, c.want) {
+			t.Errorf("%s: %v %+v", c.stdin, g, last)
+		}
+	}
+	// One of Claude Code's own.
+	Relay(nil, strings.NewReader(`{"hook_event_name":"SubagentStart","agent_id":"a","agent_type":""}`), io.Discard, envOf(s), RelayTimeout)
+	if len(ch) != 0 {
+		t.Error("counted")
 	}
 }
 
@@ -186,7 +217,7 @@ func TestSettingsFile(t *testing.T) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)
 	}
-	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "SessionEnd"} {
+	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "SessionEnd", "SubagentStart", "SubagentStop"} {
 		g := s.Hooks[ev]
 		want := 1
 		if ev == "SessionStart" {
