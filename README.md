@@ -72,6 +72,11 @@ topics. **This sends the transcript to Anthropic**, through your own Claude Code
 which runs without tools and saves no conversation. Turn it off in the settings
 to ask for minutes one meeting at a time, or never.
 
+## Search
+
+Press ⌘F in the main window to search topics, notes, transcripts and minutes,
+harvested topics included. Everything happens on your Mac.
+
 ## Quick plant
 
 Press ⌥⇧Space in any app, type a title, press Enter: the topic is planted for
@@ -140,6 +145,7 @@ internal/garden       topic lifecycle: plant, tend, snooze, harvest, purge
 internal/plant        size (age) and vigor (attention) of a topic's plant, pure
 internal/prefs        user preferences and their defaults
 internal/remind       when to send a reminder, and the scheduler
+internal/search       finds words in topics and meetings
 internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories
 internal/term         pseudo-terminals (creack/pty) with a bounded scrollback

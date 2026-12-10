@@ -20,7 +20,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 10 | Meetings: recording | **Done** |
 | 11 | Meetings: local transcription | **Done** |
 | 12 | Meetings: minutes by Claude | **Done** |
-| 13 | Search in topics, notes, transcripts and minutes | In progress |
+| 13 | Search in topics, notes, transcripts and minutes | **Done** |
 | 14 | Claude knows its topic: title, due date, notes, minutes | Planned |
 | 15 | Meetings: telling voices apart | Planned, starts with a trial |
 | 16 | Morning review | Planned |
@@ -365,13 +365,21 @@ What exists:
   the meeting. A JSON schema gives the structure. Editable, copied as Markdown.
 - A bud until they are opened. An action can be planted as a topic.
 
-## Steps 13 to 17: plan
+## Steps 13 to 17
 
-### Step 13: search
+### Step 13: search (done)
 
-- One field for titles, notes, transcripts and minutes, in every greenhouse and
-  in the herbarium. A result opens the right place.
-- On this computer only. Queries are neither stored nor logged.
+- *Search* at the bottom of the list, ⌘F, or the menu of the menu bar icon. One
+  field for titles, notes, transcripts and minutes, in every greenhouse and in
+  the herbarium. Enter opens the first result, arrows go through them.
+- A result opens the right place: notes, minutes, or the paragraph of the
+  transcript. Coming back to the search shows the same results.
+- `internal/search`: every word of the query must start a word of the text or of
+  the topic's title. Case and accents do not matter.
+- No index: the texts are read each time, so what is deleted is gone. 500
+  one-hour meetings take about 0.25 s. Queries are neither stored nor logged.
+- Harvested topics can now be opened, from the search or the herbarium, to read
+  their notes and meetings.
 
 ### Step 14: Claude knows its topic
 
