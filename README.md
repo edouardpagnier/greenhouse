@@ -57,7 +57,7 @@ all of them. Each can have its own days and hours for reminders.
 
 ## Meetings
 
-Record a video call (your microphone and the sound of the Mac, macOS 14.2 or
+Record a call (your microphone and the sound of the Mac, macOS 14.2 or
 later) or a meeting in a room, from a topic or from the menu bar. The audio
 stays on your Mac, in Greenhouse's data folder. Tell the participants first:
 recording without their agreement is illegal in many countries.

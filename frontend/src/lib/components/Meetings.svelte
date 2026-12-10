@@ -88,7 +88,7 @@
           {#if m.recording}
             <span class="chip bud">recording</span>
           {:else}
-            <span class="faint">{clockTime(m.durationMs)} · {m.mode === 'call' ? 'video call' : 'room'}</span>
+            <span class="faint">{clockTime(m.durationMs)} · {m.mode === 'call' ? 'call' : 'room'}</span>
             <span class="actions">
               {#if removing === m.id}
                 <span class="muted">Delete this meeting for good{m.hasTranscript ? ', with its transcript' : ''}{m.hasMinutes ? ' and minutes' : ''}?</span>

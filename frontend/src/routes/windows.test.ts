@@ -393,12 +393,12 @@ it('records a meeting in a topic, after the reminder', async () => {
   expect(document.body.textContent).toContain('make sure they agree')
   expect(backend.MeetingService.Start).not.toHaveBeenCalled()
   backend.MeetingService.Start.mockRejectedValueOnce(new Error('Greenhouse may not use the microphone'))
-  await click('Record a video call')
+  await click('Record a call')
   expect(document.querySelector('[role=alert]')!.textContent).toContain('may not use the microphone')
 
   const m: MeetingInfo = { id: 'm1', mode: 'call', recording: true, startedAt: 1, durationMs: 0, ...untouched }
   backend.MeetingService.List.mockResolvedValue([m])
-  await click('Record a video call')
+  await click('Record a call')
   expect(backend.MeetingService.Start).toHaveBeenLastCalledWith('a', 'call')
   listeners.get('meeting')!({ data: live })
   await settle()
@@ -442,7 +442,7 @@ it('records from the menu bar without a topic', async () => {
   backend.MeetingService.State.mockResolvedValue({ ...idle, callSupported: false })
   await open(Tray)
   await click('Record a meeting…')
-  expect(find('Record a video call')).toBeUndefined() // old macOS
+  expect(find('Record a call')).toBeUndefined() // old macOS
   await click('Record the room')
   expect(backend.MeetingService.Start).toHaveBeenCalledWith('', 'room')
   listeners.get('meeting')!({ data: live })

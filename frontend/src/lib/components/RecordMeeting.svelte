@@ -24,12 +24,12 @@
     {:else}
       <div class="choices">
         {#if meeting.state?.callSupported}
-          <button onclick={() => start('call')} title="Records your microphone and the sound of the Mac">Record a video call</button>
+          <button onclick={() => start('call')} title="Records your microphone and the sound of the Mac">Record a call</button>
         {/if}
         <button onclick={() => start('room')} title="Records the microphone only">Record the room</button>
         <button class="ghost" onclick={() => (asking = false)}>Cancel</button>
       </div>
-      {#if meeting.state && !meeting.state.callSupported}<p class="muted">Recording video calls needs macOS 14.2 or later.</p>{/if}
+      {#if meeting.state && !meeting.state.callSupported}<p class="muted">Recording calls needs macOS 14.2 or later.</p>{/if}
     {/if}
     {#if meeting.error}<p class="error" role="alert">{meeting.error}</p>{/if}
   </div>

@@ -35,7 +35,7 @@ func (Audio) Allowed() error {
 func (Audio) Open(src meeting.Source) (meeting.Stream, error) {
 	system := src == meeting.System
 	if system && !SystemSupported() {
-		return nil, errors.New("recording a video call needs macOS 14.2 or later")
+		return nil, errors.New("recording a call needs macOS 14.2 or later")
 	}
 	var code C.int32_t
 	s := C.gh_open(C.bool(system), &code)

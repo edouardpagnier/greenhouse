@@ -273,7 +273,7 @@ The menu bar icon shows buds of every greenhouse, whatever the schedule.
 A meeting always belongs to a topic, and a topic can have several. A
 *Meetings* section in the topic panel lists them (date, length, state) and
 opens the minutes and the transcript. Recording without choosing a topic
-plants one. Mostly video calls, in French or English; meetings in a room work
+plants one. Mostly calls, in French or English; meetings in a room work
 too, without telling the voices apart.
 
 ### Step 10: recording (done)
