@@ -8,6 +8,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
+	"github.com/edouardpagnier/greenhouse/internal/transcribe"
 )
 
 var errRecording = errors.New("a meeting is being recorded in this topic, stop it first")
@@ -19,6 +20,17 @@ type MeetingInfo struct {
 	Recording  bool   `json:"recording"`
 	StartedAt  int64  `json:"startedAt"`
 	DurationMs int64  `json:"durationMs"`
+	// HasAudio until it is transcribed.
+	HasAudio bool `json:"hasAudio"`
+	// Pending while it waits for its transcription, or is being transcribed.
+	Pending bool `json:"pending"`
+	// NeedsDownload: it waits for the user to accept the download of Whisper.
+	NeedsDownload bool `json:"needsDownload"`
+	// Failed says why it could not be transcribed.
+	Failed        string `json:"failed"`
+	HasTranscript bool   `json:"hasTranscript"`
+	Engine        string `json:"engine"`
+	Language      string `json:"language"`
 }
 
 // MeetingState is the recording in progress, if any.
@@ -57,9 +69,9 @@ func toMeetingState(ctx context.Context, g *garden.Garden, s meeting.State) Meet
 // MeetingService records meetings for the frontend. EventMeetingState follows
 // the recording.
 type MeetingService struct {
-	garden   *garden.Garden
-	recorder *meeting.Recorder
-	shell    *Shell
+	garden      *garden.Garden
+	recorder    *meeting.Recorder
+	transcriber *transcribe.Service
 }
 
 // State returns the recording in progress.
@@ -78,6 +90,8 @@ func (s *MeetingService) List(ctx context.Context, topicID string) ([]MeetingInf
 		out = append(out, MeetingInfo{
 			ID: m.ID, Mode: string(m.Mode), Recording: m.Status == domain.MeetingRecording,
 			StartedAt: m.StartedAt.UnixMilli(), DurationMs: m.Duration.Milliseconds(),
+			Pending: m.Pending != "", NeedsDownload: s.transcriber.NeedsDownload(ctx, m), Failed: s.transcriber.Failed(m.ID),
+			HasAudio: m.HasAudio, HasTranscript: m.HasTranscript, Engine: m.Engine, Language: m.Language,
 		})
 	}
 	return out, err
@@ -92,20 +106,15 @@ func (s *MeetingService) Start(topicID, mode string) (string, error) {
 	return m.TopicID, err
 }
 
-// Stop ends the recording and saves it.
-func (s *MeetingService) Stop() { s.recorder.Stop() }
+// Stop ends the recording and saves it. Its transcription follows, in the given
+// language or with "" in the default one.
+func (s *MeetingService) Stop(language string) { s.recorder.Stop(language) }
 
-// Delete deletes a meeting and its audio. The frontend asks for confirmation
+// Delete deletes a meeting, its audio and its transcript. The frontend asks for confirmation
 // first.
 func (s *MeetingService) Delete(ctx context.Context, id string) error {
-	return s.recorder.Delete(ctx, id)
-}
-
-// Reveal shows the audio files in the Finder.
-func (s *MeetingService) Reveal(ctx context.Context, id string) error {
-	dir, err := s.recorder.Dir(ctx, id)
-	if err != nil {
+	if err := s.transcriber.Cancel(ctx, id); err != nil {
 		return err
 	}
-	return s.shell.app.Env.OpenFileManager(dir, false)
+	return s.recorder.Delete(ctx, id)
 }

@@ -1,17 +1,22 @@
 import { Events } from '@wailsio/runtime'
-import { EVENT_MEETING_STATE, MeetingService, type MeetingState } from './api'
+import { EVENT_MEETING_STATE, EVENT_TRANSCRIPTION, MeetingService, TranscriptService, type MeetingState, type TranscriptionState } from './api'
 
-/** The recording in progress, followed live. */
+/** The recording and the transcription in progress, followed live. */
 class MeetingStore {
   state = $state<MeetingState>()
+  transcription = $state<TranscriptionState>()
   /** Waiting for macOS, which may be asking for permissions. */
   starting = $state(false)
   error = $state('')
 
   start(): () => void {
-    const off = Events.On(EVENT_MEETING_STATE, (ev: { data: MeetingState }) => (this.state = ev.data))
+    const offs = [
+      Events.On(EVENT_MEETING_STATE, (ev: { data: MeetingState }) => (this.state = ev.data)),
+      Events.On(EVENT_TRANSCRIPTION, (ev: { data: TranscriptionState }) => (this.transcription = ev.data)),
+    ]
     MeetingService.State().then((s) => (this.state ??= s)).catch(() => {})
-    return off
+    TranscriptService.State().then((s) => (this.transcription ??= s)).catch(() => {})
+    return () => offs.forEach((off) => off())
   }
 
   /** Records in a topic, or in a new one with ''. Returns the topic, or '' if it failed. */
@@ -28,9 +33,10 @@ class MeetingStore {
     }
   }
 
-  async stop() {
+  /** Its transcription follows, in the default language with ''. */
+  async stop(language = '') {
     try {
-      await MeetingService.Stop()
+      await MeetingService.Stop(language)
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e)
     }

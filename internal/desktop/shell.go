@@ -112,7 +112,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 	app.Menu.Set(s.appMenu())
 
 	menu := application.NewMenu()
-	s.stopItem = menu.Add("Stop Recording").SetHidden(true).OnClick(func(*application.Context) { go recorder.Stop() })
+	s.stopItem = menu.Add("Stop Recording").SetHidden(true).OnClick(func(*application.Context) { go recorder.Stop("") })
 	menu.Add("Open Greenhouse").OnClick(func(*application.Context) { s.ShowMain() })
 	menu.Add("Plant a Topic…").OnClick(func(*application.Context) { s.quick.show() })
 	menu.Add("Settings…").OnClick(func(*application.Context) { s.OpenSettings() })

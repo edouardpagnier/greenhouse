@@ -28,6 +28,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/store"
 	"github.com/edouardpagnier/greenhouse/internal/term"
+	"github.com/edouardpagnier/greenhouse/internal/transcribe"
 )
 
 // scrollbackBytes is the output kept per terminal to redraw it.
@@ -128,8 +129,28 @@ func Run(assets fs.FS) error {
 		},
 	}
 
-	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder}
-	meetings := &MeetingService{garden: g, recorder: recorder}
+	// The speech recognition programs are next to this one.
+	models := &transcribe.Models{Dir: p.ModelsDir(), List: []transcribe.Model{transcribe.VoiceModel, transcribe.WhisperModel}}
+	transcriber := transcribe.New(st, p, map[string]transcribe.Engine{
+		transcribe.Whisper: &transcribe.WhisperEngine{Dir: filepath.Dir(exe), Models: models},
+		transcribe.System:  &transcribe.SystemEngine{Dir: filepath.Dir(exe)},
+	}, models, logger)
+	transcriber.Changed = func() {
+		if shell != nil {
+			shell.app.Event.Emit(EventTranscription, toTranscriptionState(transcriber.State()))
+		}
+	}
+
+	recorder.Recorded = func(m domain.Meeting, language string) {
+		if err := transcriber.Queue(ctx, m, language); err != nil {
+			logger.Error("queue the transcription", "err", err)
+		}
+	}
+	transcribing, stopTranscribing := context.WithCancel(ctx)
+	transcribed := make(chan struct{})
+
+	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber}
+	meetings := &MeetingService{garden: g, recorder: recorder, transcriber: transcriber}
 	terminals := &TerminalService{sessions: sessions}
 	appSvc := &AppService{}
 	settings := &SettingsService{garden: g, log: logger}
@@ -144,8 +165,9 @@ func Run(assets fs.FS) error {
 			application.NewService(terminals),
 			application.NewService(appSvc),
 			application.NewService(settings),
-			application.NewService(&GreenhouseService{garden: g, sessions: sessions, recorder: recorder}),
+			application.NewService(&GreenhouseService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber}),
 			application.NewService(meetings),
+			application.NewService(&TranscriptService{recorder: recorder, transcriber: transcriber}),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac: application.MacOptions{
@@ -159,6 +181,8 @@ func Run(assets fs.FS) error {
 		// stored by Claude Code and resume on the next open.
 		OnShutdown: func() {
 			recorder.Close()
+			stopTranscribing() // goes on with the next launch
+			<-transcribed
 			terms.StopAll(2 * time.Second)
 		},
 		ShouldQuit: func() bool { return confirmQuit(terms.RunningCount(), recorder.State().Recording) },
@@ -184,13 +208,20 @@ func Run(assets fs.FS) error {
 	if err := recorder.Recover(ctx); err != nil {
 		logger.Error("recover meetings", "err", err)
 	}
+	if err := transcriber.Clean(ctx); err != nil {
+		logger.Warn("remove audio left behind", "err", err)
+	}
 
 	shell = newShell(app, g, sessions, recorder, logger)
 	pub.shell = shell
 	topics.shell = shell
-	meetings.shell = shell
 	appSvc.shell = shell
 	settings.shell = shell
+
+	go func() {
+		defer close(transcribed)
+		transcriber.Run(transcribing)
+	}()
 
 	reminders := &remind.Scheduler{Garden: g, Notifier: shell.notifier, Foreground: sessions.Foreground, Log: logger}
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {

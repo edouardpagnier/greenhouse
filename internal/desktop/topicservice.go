@@ -10,14 +10,16 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/session"
+	"github.com/edouardpagnier/greenhouse/internal/transcribe"
 )
 
 // TopicService exposes topic operations to the frontend.
 type TopicService struct {
-	garden   *garden.Garden
-	sessions *session.Service
-	recorder *meeting.Recorder
-	shell    *Shell
+	garden      *garden.Garden
+	sessions    *session.Service
+	recorder    *meeting.Recorder
+	transcriber *transcribe.Service
+	shell       *Shell
 }
 
 func (s *TopicService) view(ctx context.Context, t domain.Topic) TopicView {
@@ -118,6 +120,9 @@ func (s *TopicService) Replant(ctx context.Context, id string) (TopicView, error
 // Purge removes a harvested topic, its scratch folder and its recordings. The frontend asks
 // for confirmation first.
 func (s *TopicService) Purge(ctx context.Context, id string) error {
+	if err := cancelTranscriptions(ctx, s.recorder, s.transcriber, id); err != nil {
+		return err
+	}
 	if err := s.garden.Purge(ctx, id); err != nil {
 		return err
 	}

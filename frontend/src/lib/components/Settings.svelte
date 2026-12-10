@@ -4,6 +4,7 @@
   import { SettingsService, type SettingsStatus, type SettingsView } from '../api'
   import { shortcutFrom, shortcutLabel } from '../settings'
   import DelayInput from './DelayInput.svelte'
+  import MeetingSettings from './MeetingSettings.svelte'
 
   let settings = $state.raw<SettingsView | null>(null)
   let status = $state.raw<SettingsStatus | null>(null)
@@ -173,6 +174,8 @@
           </div>
         {/if}
       </section>
+
+      <MeetingSettings />
 
       <section>
         <h3>Wilting</h3>

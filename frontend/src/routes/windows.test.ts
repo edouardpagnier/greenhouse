@@ -4,7 +4,8 @@ import { flushSync, mount, unmount, type Component } from 'svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GreenhouseInfo, MeetingInfo, MeetingState, SettingsView, TopicView } from '../lib/api'
 
-const { backend, listeners } = vi.hoisted(() => ({
+const { backend, listeners, clipboard } = vi.hoisted(() => ({
+  clipboard: { SetText: vi.fn(async (_: string) => {}) },
   listeners: new Map<string, (ev: { data?: unknown }) => void>(),
   backend: {
     TopicService: {
@@ -15,15 +16,20 @@ const { backend, listeners } = vi.hoisted(() => ({
     GreenhouseService: {
       List: vi.fn(), Choose: vi.fn(), Save: vi.fn(), Add: vi.fn(), Order: vi.fn(), Remove: vi.fn(), RemoveWithTopics: vi.fn(),
     },
-    MeetingService: { State: vi.fn(), List: vi.fn(), Start: vi.fn(), Stop: vi.fn(async () => {}), Delete: vi.fn(async () => {}), Reveal: vi.fn(async () => {}) },
+    MeetingService: { State: vi.fn(), List: vi.fn(), Start: vi.fn(), Stop: vi.fn(async () => {}), Delete: vi.fn(async () => {}) },
+    TranscriptService: {
+      State: vi.fn(), Options: vi.fn(), SaveChoice: vi.fn(async () => {}), Download: vi.fn(async () => {}),
+      Transcribe: vi.fn(async () => {}), Cancel: vi.fn(async () => {}), Transcript: vi.fn(), Save: vi.fn(async () => {}),
+    },
     SettingsService: { Get: vi.fn(), Status: vi.fn(), Save: vi.fn(), Defaults: vi.fn(), SetOpenAtLogin: vi.fn() },
   },
 }))
 vi.mock('../lib/api', () => ({
   ...backend,
-  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
+  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
 }))
 vi.mock('@wailsio/runtime', () => ({
+  Clipboard: clipboard,
   Events: {
     On: (name: string, fn: (ev: { data?: unknown }) => void) => {
       listeners.set(name, fn)
@@ -65,6 +71,12 @@ const idle: MeetingState = {
   recording: false, id: '', topicId: '', topicTitle: '', mode: '', elapsedMs: 0, micLevel: 0, systemLevel: 0,
   micSilent: false, systemSilent: false, failed: '', callSupported: true,
 }
+const untouched = { hasAudio: true, hasTranscript: false, engine: '', language: '', pending: false, needsDownload: false, failed: '' }
+const calm = { meetingId: '', step: '', progress: 0, revision: 0, downloadFailed: '' }
+const options = {
+  engines: { whisper: ['auto', 'fr', 'en'], system: ['fr', 'en'] }, downloadMB: 575,
+  choice: { language: 'fr', engines: { auto: 'whisper', fr: 'system', en: 'whisper' }, allowDownload: false },
+}
 const live: MeetingState = { ...idle, recording: true, id: 'm1', topicId: 'a', topicTitle: 'Fix the DNS', mode: 'call', elapsedMs: 65_000, micLevel: 0.1 }
 
 let saved: SettingsView
@@ -72,7 +84,7 @@ let app: Record<string, unknown> | undefined
 let stop = () => {}
 
 async function open(component: Component) {
-  meeting.state = undefined
+  meeting.state = meeting.transcription = undefined
   meeting.error = ''
   const stops = [topics.start(), meeting.start()]
   stop = () => stops.forEach((f) => f())
@@ -119,6 +131,8 @@ beforeEach(() => {
   })
   backend.TopicService.Active.mockResolvedValue([topic])
   backend.MeetingService.State.mockResolvedValue(idle)
+  backend.TranscriptService.State.mockResolvedValue(calm)
+  backend.TranscriptService.Options.mockResolvedValue(options)
   backend.MeetingService.List.mockResolvedValue([])
   backend.MeetingService.Start.mockResolvedValue('a')
   backend.SettingsService.Get.mockImplementation(async () => ({ ...saved }))
@@ -378,7 +392,7 @@ it('records a meeting in a topic, after the reminder', async () => {
   await click('Record a video call')
   expect(document.querySelector('[role=alert]')!.textContent).toContain('may not use the microphone')
 
-  const m: MeetingInfo = { id: 'm1', mode: 'call', recording: true, startedAt: 1, durationMs: 0 }
+  const m: MeetingInfo = { id: 'm1', mode: 'call', recording: true, startedAt: 1, durationMs: 0, ...untouched }
   backend.MeetingService.List.mockResolvedValue([m])
   await click('Record a video call')
   expect(backend.MeetingService.Start).toHaveBeenLastCalledWith('a', 'call')
@@ -393,7 +407,11 @@ it('records a meeting in a topic, after the reminder', async () => {
   await settle()
   expect(bar()!.textContent).toContain('Nothing heard from the Mac')
   await click('Stop')
-  expect(backend.MeetingService.Stop).toHaveBeenCalled()
+  expect(backend.MeetingService.Stop).toHaveBeenLastCalledWith('') // the default language
+  await click('Stop and transcribe in…')
+  expect(bar()!.textContent).toMatch(/French · default\s*English\s*Detect it/)
+  await click('English')
+  expect(backend.MeetingService.Stop).toHaveBeenLastCalledWith('en')
   listeners.get('meeting')!({ data: { ...idle, failed: 'The recording stopped: disk full' } })
   await settle()
   expect(bar()).toBeNull()
@@ -401,15 +419,13 @@ it('records a meeting in a topic, after the reminder', async () => {
 })
 
 it('lists the meetings of a topic and confirms before deleting', async () => {
-  const m: MeetingInfo = { id: 'm1', mode: 'room', recording: false, startedAt: 1, durationMs: 3_723_000 }
+  const m: MeetingInfo = { id: 'm1', mode: 'room', recording: false, startedAt: 1, durationMs: 3_723_000, ...untouched }
   backend.MeetingService.List.mockResolvedValue([m])
   await open(Main)
   listeners.get('open')!({ data: 'a' })
   await settle()
   await click('▸ Meetings 1')
   expect(document.body.textContent).toContain('1:02:03 · room')
-  await click('Show audio files')
-  expect(backend.MeetingService.Reveal).toHaveBeenCalledWith('m1')
   await click('Delete…')
   expect(backend.MeetingService.Delete).not.toHaveBeenCalled()
   backend.MeetingService.List.mockResolvedValue([])
@@ -429,4 +445,87 @@ it('records from the menu bar without a topic', async () => {
   await settle()
   await click('Fix the DNS')
   expect(backend.AppService.OpenTopic).toHaveBeenCalledWith('a')
+})
+
+const recorded: MeetingInfo = {
+  id: 'm1', mode: 'call', recording: false, startedAt: 1, durationMs: 60_000, ...untouched,
+}
+async function openMeetings(m: MeetingInfo) {
+  backend.MeetingService.List.mockResolvedValue([m])
+  await open(Main)
+  listeners.get('open')!({ data: 'a' })
+  await settle()
+  await click('▸ Meetings 1')
+}
+let revision = 0
+const update = async (m: Partial<MeetingInfo>, t: object = {}) => {
+  backend.MeetingService.List.mockResolvedValue([{ ...recorded, ...m }])
+  listeners.get('transcription')!({ data: { ...calm, revision: ++revision, ...t } })
+  await settle()
+}
+
+it('follows the transcription that comes after a recording', async () => {
+  await openMeetings({ ...recorded, pending: true })
+  expect(document.body.textContent).toContain('Waiting to be transcribed')
+  expect(document.body.textContent).not.toContain('audio files')
+  await update({ pending: true }, { meetingId: 'm1', step: 'transcribing', progress: 0.42 })
+  expect(document.body.textContent).toContain('Transcribing, 42%')
+  expect(find('Transcribe')).toBeUndefined()
+  await click('Cancel')
+  expect(backend.TranscriptService.Cancel).toHaveBeenCalledWith('m1')
+  await update({ failed: 'no speech was found' })
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('no speech')
+  await click('Try again')
+  expect(backend.TranscriptService.Transcribe).toHaveBeenLastCalledWith('m1', '')
+  await update({})
+  await click('Transcribe in…')
+  await click('English')
+  expect(backend.TranscriptService.Transcribe).toHaveBeenLastCalledWith('m1', 'en')
+  await update({ pending: true, needsDownload: true })
+  expect(backend.TranscriptService.Download).not.toHaveBeenCalled()
+  await click('Download and transcribe')
+  expect(backend.TranscriptService.Download).toHaveBeenCalled()
+  await update({ hasTranscript: true, hasAudio: false, engine: 'whisper' })
+  expect(find('Transcript')).toBeDefined()
+  expect(find('Transcribe')).toBeUndefined()
+})
+
+it('sets how meetings are transcribed', async () => {
+  await open(Main)
+  await click('Settings')
+  await fill('Meeting language', 'auto')
+  expect(backend.TranscriptService.SaveChoice).toHaveBeenLastCalledWith({ ...options.choice, language: 'auto' })
+  await fill('English with', 'system')
+  expect(backend.TranscriptService.SaveChoice).toHaveBeenLastCalledWith({
+    ...options.choice, engines: { ...options.choice.engines, en: 'system' },
+  })
+  await click('Download (575 MB)')
+  expect(backend.TranscriptService.Download).toHaveBeenCalled()
+})
+
+it('shows, edits and copies a transcript', async () => {
+  backend.TranscriptService.Transcript.mockResolvedValue([
+    { speaker: 'others', startMs: 0, text: 'Shall we start?' },
+    { speaker: 'me', startMs: 65_000, text: 'Yes.' },
+  ])
+  await openMeetings({ ...recorded, hasTranscript: true, engine: 'whisper', language: 'en' })
+  await click('Transcript')
+  expect(find('Start Claude')).toBeUndefined()
+  await click('Copy all')
+  expect(clipboard.SetText).toHaveBeenCalledWith('[0:00] Others: Shall we start?\n\n[1:05] You: Yes.')
+  const edit = async (at: string, text: string) => {
+    const area = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="Paragraph at ${at}"]`)!
+    area.value = text
+    area.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+  }
+  await edit('1:05', 'Yes, go ahead.')
+  await click('Others') // it was the user
+  expect(backend.TranscriptService.Save).toHaveBeenLastCalledWith('m1', [
+    { speaker: 'me', startMs: 0, text: 'Shall we start?' }, { speaker: 'me', startMs: 65_000, text: 'Yes, go ahead.' },
+  ])
+  await edit('0:00', ' ')
+  expect(backend.TranscriptService.Save).toHaveBeenLastCalledWith('m1', [{ speaker: 'me', startMs: 65_000, text: 'Yes, go ahead.' }])
+  await click('Close')
+  expect(find('Start Claude')).toBeDefined()
 })

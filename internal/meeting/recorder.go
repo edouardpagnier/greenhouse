@@ -67,12 +67,16 @@ type Recorder struct {
 	Audio  Audio
 	// Changed is called when State changes. It must not wait.
 	Changed func()
-	Log     *slog.Logger
+	// Recorded is called once a meeting is saved, with the language given to
+	// Stop.
+	Recorded func(m domain.Meeting, language string)
+	Log      *slog.Logger
 
 	mu       sync.Mutex
 	starting bool
 	closed   bool
 	state    State
+	language string        // to transcribe the recording in progress in
 	stop     chan struct{} // closed to stop the recording in progress
 	done     chan struct{} // closed once it is saved
 }
@@ -143,7 +147,7 @@ func (r *Recorder) Start(ctx context.Context, topicID string, mode domain.Meetin
 	} else if err := r.growing(ctx, topicID); err != nil {
 		return fail(err)
 	}
-	m = domain.Meeting{ID: domain.NewID(), TopicID: topicID, Mode: mode, Status: domain.MeetingRecording, StartedAt: now}
+	m = domain.Meeting{ID: domain.NewID(), TopicID: topicID, Mode: mode, Status: domain.MeetingRecording, StartedAt: now, HasAudio: true}
 	dir, err := r.Paths.MeetingDir(topicID, m.ID)
 	if err != nil {
 		return fail(err)
@@ -170,6 +174,7 @@ func (r *Recorder) Start(ctx context.Context, topicID string, mode domain.Meetin
 		return fail(ErrBusy)
 	}
 	r.state = State{Recording: true, Meeting: m}
+	r.language = ""
 	r.stop, r.done = make(chan struct{}), make(chan struct{})
 	stop, done := r.stop, r.done
 	r.mu.Unlock()
@@ -188,8 +193,9 @@ func (r *Recorder) Start(ctx context.Context, topicID string, mode domain.Meetin
 	return m, nil
 }
 
-// Stop ends the recording in progress and waits until it is saved.
-func (r *Recorder) Stop() {
+// Stop ends the recording in progress and waits until it is saved. The language
+// is the one to transcribe it in, "" for the default.
+func (r *Recorder) Stop(language string) {
 	r.mu.Lock()
 	if !r.state.Recording {
 		r.mu.Unlock()
@@ -199,6 +205,7 @@ func (r *Recorder) Stop() {
 	select {
 	case <-stop:
 	default:
+		r.language = language
 		close(stop)
 	}
 	r.mu.Unlock()
@@ -210,7 +217,7 @@ func (r *Recorder) Close() {
 	r.mu.Lock()
 	r.closed = true
 	r.mu.Unlock()
-	r.Stop()
+	r.Stop("")
 }
 
 func (r *Recorder) growing(ctx context.Context, topicID string) error {
@@ -291,6 +298,10 @@ func (r *Recorder) run(m domain.Meeting, start time.Time, tracks []*track, stop 
 		r.Log.Error("save meeting", "err", err)
 	}
 	r.mu.Lock()
+	language := r.language
+	r.mu.Unlock()
+	r.Recorded(m, language)
+	r.mu.Lock()
 	r.state = next
 	r.mu.Unlock()
 	r.Log.Info("meeting recording ended", "duration", m.Duration.Round(time.Second))
@@ -324,19 +335,10 @@ func (r *Recorder) List(ctx context.Context, topicID string) ([]domain.Meeting, 
 	return r.Store.ListMeetings(ctx, topicID)
 }
 
-// Dir returns the folder of a meeting.
-func (r *Recorder) Dir(ctx context.Context, id string) (string, error) {
-	m, err := r.find(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	return r.Paths.MeetingDir(m.TopicID, m.ID)
-}
-
 // Delete deletes a meeting and its audio. The caller must have asked the user
 // for confirmation.
 func (r *Recorder) Delete(ctx context.Context, id string) error {
-	m, err := r.find(ctx, id)
+	m, err := r.Find(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -350,7 +352,8 @@ func (r *Recorder) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *Recorder) find(ctx context.Context, id string) (domain.Meeting, error) {
+// Find returns a meeting.
+func (r *Recorder) Find(ctx context.Context, id string) (domain.Meeting, error) {
 	ms, err := r.Store.ListMeetings(ctx, "")
 	if err != nil {
 		return domain.Meeting{}, err
@@ -409,6 +412,9 @@ func (r *Recorder) Recover(ctx context.Context) error {
 		}
 		if err != nil {
 			return err
+		}
+		if m.Duration > 0 {
+			r.Recorded(m, "")
 		}
 		r.Log.Info("meeting recovered after a crash", "duration", m.Duration.Round(time.Second))
 	}

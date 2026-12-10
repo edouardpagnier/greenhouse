@@ -6,7 +6,7 @@ import type { TopicView } from '../api'
 const { service } = vi.hoisted(() => ({
   service: { Update: vi.fn(async () => {}), Snooze: vi.fn(async () => {}), Harvest: vi.fn(async () => {}) },
 }))
-vi.mock('../api', () => ({ TopicService: service, MeetingService: { List: async () => [] } }))
+vi.mock('../api', () => ({ TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {

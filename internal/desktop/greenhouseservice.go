@@ -10,6 +10,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/prefs"
 	"github.com/edouardpagnier/greenhouse/internal/session"
+	"github.com/edouardpagnier/greenhouse/internal/transcribe"
 )
 
 // GreenhouseInfo is what the frontend shows and sends back for a greenhouse.
@@ -68,9 +69,10 @@ func (v GreenhouseInfo) schedule() *domain.Schedule {
 // GreenhouseService exposes greenhouses to the frontend. Every change is
 // announced by EventTopicsChanged.
 type GreenhouseService struct {
-	garden   *garden.Garden
-	sessions *session.Service
-	recorder *meeting.Recorder
+	garden      *garden.Garden
+	sessions    *session.Service
+	recorder    *meeting.Recorder
+	transcriber *transcribe.Service
 }
 
 // List returns the greenhouses in the user's order.
@@ -139,6 +141,9 @@ func (s *GreenhouseService) RemoveWithTopics(ctx context.Context, id string, cou
 		}
 	}
 	for _, t := range ts {
+		if err := cancelTranscriptions(ctx, s.recorder, s.transcriber, t.ID); err != nil {
+			return err
+		}
 		s.sessions.Forget(t.ID)
 	}
 	return s.garden.RemoveGreenhouseAndTopics(ctx, id)

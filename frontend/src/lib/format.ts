@@ -134,3 +134,11 @@ export function clockTime(ms: number): string {
 export function meetingLabel(ms: number): string {
   return new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
+
+export const LANGUAGES = [
+  { id: 'fr', label: 'French' },
+  { id: 'en', label: 'English' },
+  { id: 'auto', label: 'Detect it' },
+]
+
+export const engineLabel = (id: string) => (id === 'system' ? 'macOS' : 'Whisper')

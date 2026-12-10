@@ -180,11 +180,12 @@ func TestTrackReopensAStalledDevice(t *testing.T) {
 }
 
 type fakeAudio struct {
-	mu      sync.Mutex
-	refused error
-	missing Source
-	streams map[Source]*fakeStream
-	awake   int
+	mu       sync.Mutex
+	refused  error
+	missing  Source
+	streams  map[Source]*fakeStream
+	awake    int
+	recorded []string
 }
 
 func (a *fakeAudio) Allowed() error { return a.refused }
@@ -218,7 +219,7 @@ func newRecorder(t *testing.T) (*Recorder, *fakeAudio) {
 	log := slog.New(slog.DiscardHandler)
 	a := &fakeAudio{streams: map[Source]*fakeStream{}}
 	return &Recorder{
-		Garden: garden.New(s, clock.Real{}, p, nil, log), Store: s, Paths: p, Clock: clock.Real{}, Audio: a, Changed: func() {}, Log: log,
+		Garden: garden.New(s, clock.Real{}, p, nil, log), Store: s, Paths: p, Clock: clock.Real{}, Audio: a, Changed: func() {}, Recorded: func(m domain.Meeting, l string) { a.recorded = append(a.recorded, m.ID+" "+l) }, Log: log,
 	}, a
 }
 
@@ -242,8 +243,11 @@ func TestRecordACall(t *testing.T) {
 	if s := r.State(); s.MicLevel != 0.5 || s.SystemLevel != 0.25 || s.Meeting.Duration == 0 {
 		t.Errorf("%+v", s)
 	}
-	r.Stop()
-	r.Stop() // harmless
+	r.Stop("en")
+	r.Stop("fr") // harmless
+	if len(a.recorded) != 1 || a.recorded[0] != m.ID+" en" {
+		t.Error(a.recorded)
+	}
 	if r.State().Recording || a.awake != 0 || !a.streams[System].closed {
 		t.Error("still recording")
 	}
@@ -251,7 +255,7 @@ func TestRecordACall(t *testing.T) {
 	if len(ms) != 1 || ms[0].Status != domain.MeetingRecorded || ms[0].Duration < 600*time.Millisecond {
 		t.Fatalf("%+v", ms)
 	}
-	dir, _ := r.Dir(ctx, m.ID)
+	dir, _ := r.Paths.MeetingDir(tp.ID, m.ID)
 	for name, want := range map[string]float64{"me.wav": 0.5, "others.wav": 0.25} {
 		path := filepath.Join(dir, name)
 		if got := float64(readWAV(t, path)[2000]) / 32767; math.Abs(got-want) > 0.01 {
@@ -297,7 +301,7 @@ func TestRecordWithoutATopic(t *testing.T) {
 }
 
 func TestRecoverAfterACrash(t *testing.T) {
-	r, _ := newRecorder(t)
+	r, a := newRecorder(t)
 	ctx := context.Background()
 	tp, _ := r.Garden.Plant(ctx, "Project", "")
 	crashed := func(samples int) domain.Meeting {
@@ -320,11 +324,14 @@ func TestRecoverAfterACrash(t *testing.T) {
 	if err := r.Recover(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if len(a.recorded) != 1 || a.recorded[0] != kept.ID+" " {
+		t.Error(a.recorded)
+	}
 	ms, _ := r.List(ctx, "")
 	if len(ms) != 1 || ms[0].ID != kept.ID || ms[0].Status != domain.MeetingRecorded || ms[0].Duration != 3*time.Second {
 		t.Fatalf("%+v", ms)
 	}
-	dir, _ := r.Dir(ctx, kept.ID)
+	dir, _ := r.Paths.MeetingDir(tp.ID, kept.ID)
 	if n := len(readWAV(t, filepath.Join(dir, "me.wav"))); n != 3*SampleRate {
 		t.Error(n)
 	}

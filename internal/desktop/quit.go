@@ -5,7 +5,7 @@ import "fmt"
 // quitWarning returns what quitting interrupts, or "" if nothing.
 func quitWarning(sessions int, recording bool) string {
 	if recording {
-		text := "A meeting is being recorded. Quitting stops the recording and keeps what was recorded."
+		text := "A meeting is being recorded. Quitting stops the recording. It is transcribed the next time Greenhouse opens."
 		if more := quitWarning(sessions, false); more != "" {
 			text += "\n\n" + more
 		}

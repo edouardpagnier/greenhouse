@@ -1,9 +1,10 @@
 <!-- Right-hand panel of the main window: one topic, editable. -->
 <script lang="ts">
-  import { TopicService, type TopicPatch, type TopicView } from '../api'
+  import { TopicService, type MeetingInfo, type TopicPatch, type TopicView } from '../api'
   import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, snoozeLabel, toDateTimeInput, tomorrowMorning } from '../format'
   import Meetings from './Meetings.svelte'
   import Plant from './Plant.svelte'
+  import Transcript from './Transcript.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
   import { topics } from '../topics.svelte'
   import { terminals } from '../terminals.svelte'
@@ -15,6 +16,7 @@
   let title = $state('')
   let notes = $state('')
   let pickingSnooze = $state(false)
+  let transcript = $state<MeetingInfo>()
   let snoozeDate = $state('')
   let editingId = ''
   let notesTimer: ReturnType<typeof setTimeout> | undefined
@@ -30,6 +32,7 @@
       showNotes = topic.notes.trim() !== ''
       error = ''
       pickingSnooze = false
+      transcript = undefined
     }
   })
 
@@ -198,8 +201,12 @@
   </section>
 
   {#if topic.status === 'active'}
-    <Meetings {topic} />
-    <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} />
+    <Meetings {topic} shown={transcript?.id} onshow={(m) => (transcript = transcript?.id === m.id ? undefined : m)} />
+    {#if transcript}
+      {#key transcript.id}<Transcript meeting={transcript} onclose={() => (transcript = undefined)} />{/key}
+    {:else}
+      <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} />
+    {/if}
   {/if}
 
   {#if topic.status === 'active'}
