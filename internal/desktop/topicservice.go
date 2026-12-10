@@ -56,6 +56,10 @@ func (s *TopicService) Plant(ctx context.Context, greenhouseID, title, horizon s
 	return s.view(ctx, t), err
 }
 
+// NewDay reports, once a day, that the main window should go back to the topics
+// of the day.
+func (s *TopicService) NewDay(ctx context.Context) (bool, error) { return s.garden.NewDay(ctx) }
+
 // Update applies a partial update.
 func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (TopicView, error) {
 	gp := garden.Patch{

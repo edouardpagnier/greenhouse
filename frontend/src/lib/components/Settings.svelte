@@ -121,10 +121,10 @@
         </label>
         <p class="hint">In the menu bar, without a window. Reminders need Greenhouse to be running.</p>
         <label class="row">
-          <span>Start the day with a review</span>
+          <span>Start the day on its topics</span>
           <input type="checkbox" checked={settings.review} onchange={(e) => save({ review: e.currentTarget.checked })} />
         </label>
-        <p class="hint">The first time you open the window each day, if some topics need a decision.</p>
+        <p class="hint">The first time you open the window each day, it goes back to the topics of the day.</p>
       </section>
 
       <section>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
 const { service } = vi.hoisted(() => ({
@@ -87,8 +88,12 @@ it('switches to another topic', () => {
 it('plans the next time', () => {
   panel = open(topic({ next: '2100-01-04', horizon: 'someday' }))
   expect(next().selectedOptions[0].textContent).toBe('Mon 4 Jan')
-  choose('week')
-  expect(service.PlanNext).toHaveBeenLastCalledWith('a', 'week')
+  const values = [...next().options].map((o) => o.value)
+  expect(values).not.toContain('week') // only days, or someday
+  expect(values).not.toContain('month')
+  const tomorrow = addDays(currentDay(), 1)
+  choose(tomorrow)
+  expect(service.PlanNext).toHaveBeenLastCalledWith('a', tomorrow)
   choose('pick')
   const input = document.querySelector<HTMLInputElement>('input[aria-label="Next day"]')!
   expect(input.value).toBe('2100-01-04')
@@ -116,6 +121,7 @@ it('is done for today, and changes its mind', async () => {
 
 it('leaves alone what is not for today', () => {
   panel = open(topic({ horizon: 'week' }))
+  expect(next().selectedOptions[0].textContent).toBe('This week, no day yet')
   expect(button('Done for today')).toBeUndefined()
   panel.show(topic({ next: '2100-01-04', horizon: 'someday' }))
   flushSync()

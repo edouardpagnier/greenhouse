@@ -35,7 +35,7 @@ type Prefs struct {
 	// Briefing gives each Claude session its topic: title, due date, notes and
 	// minutes.
 	Briefing bool `json:"briefing"`
-	// Review shows the topics that need a decision, once a day.
+	// Review goes back to the topics of the day, once a day.
 	Review bool `json:"review"`
 	// Shortcut opens the quick plant window from anywhere, e.g.
 	// "Alt+Shift+Space". Empty means none.

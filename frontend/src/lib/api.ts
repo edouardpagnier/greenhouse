@@ -4,7 +4,6 @@ export {
   GreenhouseService,
   MeetingService,
   MinutesService,
-  ReviewService,
   SearchService,
   SettingsService,
   TerminalService,
@@ -28,7 +27,6 @@ export type {
 } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/desktop'
 
 export type { Action, Minutes, Segment } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/domain'
-export type { Item as ReviewItem } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/review'
 export type { Part } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/search'
 export type { Choice } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/transcribe'
 

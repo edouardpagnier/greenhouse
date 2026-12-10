@@ -29,7 +29,7 @@ type SettingsView struct {
 	Minutes bool `json:"minutes"`
 	// Briefing gives each Claude session its topic.
 	Briefing bool `json:"briefing"`
-	// Review opens the review of the day by itself.
+	// Review goes back to the topics of the day, once a day.
 	Review bool `json:"review"`
 
 	Shortcut     string `json:"shortcut"`     // "" for none

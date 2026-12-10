@@ -10,7 +10,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
   backend: {
     TopicService: {
       Active: vi.fn(), Herbarium: vi.fn(async (): Promise<TopicView[]> => []), Tend: vi.fn(async () => {}),
-      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
+      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), DoneForToday: vi.fn(async () => {}), NewDay: vi.fn(async () => false), Harvest: vi.fn(async () => {}),
     },
     AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
     GreenhouseService: {
@@ -18,7 +18,6 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
     },
     MeetingService: { State: vi.fn(), List: vi.fn(), Start: vi.fn(), Stop: vi.fn(async () => {}), Delete: vi.fn(async () => {}) },
     SearchService: { Find: vi.fn() },
-    ReviewService: { Due: vi.fn(async () => false), Items: vi.fn(), Seen: vi.fn(async () => {}) },
     MinutesService: {
       State: vi.fn(async () => ({ meetingId: '', revision: 0 })), Write: vi.fn(async () => {}), Cancel: vi.fn(async () => {}),
       Open: vi.fn(), Save: vi.fn(async () => {}),
@@ -52,6 +51,8 @@ import Main from './Main.svelte'
 import Quick from './Quick.svelte'
 import Tray from './Tray.svelte'
 import { meeting } from '../lib/meeting.svelte'
+import { addDays, currentDay } from '../lib/calendar'
+import { planner } from '../lib/planner.svelte'
 import { topics } from '../lib/topics.svelte'
 
 const topic: TopicView = {
@@ -92,6 +93,10 @@ let stop = () => {}
 async function open(component: Component) {
   meeting.state = meeting.transcription = meeting.minutes = undefined
   meeting.error = ''
+  planner.zoom = 'day'
+  planner.decided = {}
+  planner.moved = undefined
+  planner.error = ''
   const stops = [topics.start(), meeting.start()]
   stop = () => stops.forEach((f) => f())
   app = mount(component, { target: document.body })
@@ -154,13 +159,12 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('opens a topic from the greenhouse and comes back', async () => {
+it('opens a topic from the home screen and comes back', async () => {
   await open(Main)
-  document.querySelector<HTMLElement>('main button[title="Fix the DNS"]')!.click()
-  await settle()
+  await click('Fix the DNS')
   expect(find('Start Claude')).toBeDefined()
   expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('a')
-  await click('Greenhouse')
+  await click('‹ Today')
   expect(find('Start Claude')).toBeUndefined()
   expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('')
 })
@@ -259,8 +263,7 @@ it('plants from the quick window and closes it', async () => {
 })
 
 const report: TopicView = { ...topic, id: 'b', title: 'Write the report', greenhouseId: 'g2' }
-const titles = () => [...document.querySelectorAll('aside .row .title')].map((e) => e.textContent)
-
+const titles = () => [...document.querySelectorAll('.home li .title')].map((e) => e.textContent!.trim())
 it('shows one greenhouse or all', async () => {
   houses.items = [home, work]
   backend.TopicService.Active.mockResolvedValue([topic, report])
@@ -272,11 +275,11 @@ it('shows one greenhouse or all', async () => {
   // A reminder opens a topic of another greenhouse.
   listeners.get('open')!({ data: 'a' })
   await settle()
-  expect(titles()).toEqual(['Fix the DNS'])
   expect(find('Start Claude')).toBeDefined()
+  await click('‹ Today')
+  expect(titles()).toEqual(['Fix the DNS'])
   await click('All')
   expect(titles()).toHaveLength(2)
-  expect(find('Start Claude')).toBeUndefined()
 })
 
 it('plants in the greenhouse chosen with the arrows', async () => {
@@ -407,7 +410,7 @@ it('records a meeting in a topic, after the reminder', async () => {
   const bar = () => document.querySelector('[aria-label="Recording"]')
   expect(bar()!.textContent).toContain('1:05')
   expect((find('Record a meeting…') as HTMLButtonElement).disabled).toBe(true)
-  await click('Greenhouse') // still visible away from the topic
+  await click('‹ Today') // still visible away from the topic
   expect(bar()).not.toBeNull()
   listeners.get('meeting')!({ data: { ...live, systemSilent: true } })
   await settle()
@@ -631,49 +634,250 @@ it('searches everywhere and opens what it found', async () => {
   backend.TopicService.Herbarium.mockResolvedValue([])
 })
 
-it('starts the day with a review, unless the user is busy', async () => {
-  const bank: TopicView = { ...topic, id: 'b', title: 'Call the bank', dueDate: '2020-01-01', horizon: 'week' }
-  backend.TopicService.Active.mockResolvedValue([topic, bank])
-  backend.ReviewService.Items.mockResolvedValue([{ topicId: 'b', reasons: ['overdue'] }, { topicId: 'a', reasons: ['planned'] }, { topicId: 'gone', reasons: ['wilting'] }])
-  backend.ReviewService.Due.mockResolvedValue(true)
+it('starts the day on its topics, unless the user is busy', async () => {
   const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
   const wait = () => new Promise((r) => setTimeout(r, 350)).then(settle)
-  const front = () => window.dispatchEvent(new Event('focus'))
+  const front = async () => {
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
+    window.dispatchEvent(new Event('focus'))
+    later.mockRestore()
+  }
   await open(Main)
-  expect(backend.ReviewService.Due).not.toHaveBeenCalled() // hidden
-
+  expect(backend.TopicService.NewDay).not.toHaveBeenCalled() // hidden
+  await click('Settings')
   focused.mockReturnValue(true)
-  front()
+  backend.TopicService.NewDay.mockResolvedValue(true)
+  await front()
   listeners.get('open')!({ data: 'a' }) // from a reminder
   await wait()
   expect(find('Start Claude')).toBeDefined()
-  expect(backend.ReviewService.Seen).not.toHaveBeenCalled()
 
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
-  front()
+  planner.zoom = 'month'
+  await front()
   await wait()
-  clock.mockRestore()
-  expect(backend.ReviewService.Seen).toHaveBeenCalledOnce()
-  expect(document.body.textContent).toContain('2 topics need a decision.')
-  expect(document.body.textContent).toContain('was due 1 Jan')
-
-  await click('Later…')
-  await click('This month')
-  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('b', 'month')
-  await click('Undo')
-  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('b', 'week')
-  await click('Harvest')
-  expect(backend.TopicService.Harvest).toHaveBeenCalledWith('b')
-  await click('Fix the DNS') // have a look, and come back
-  backend.ReviewService.Items.mockResolvedValue([])
-  await click('Review')
-  expect(document.body.textContent).toContain('1 topic needs a decision.')
-  const today = [...document.querySelectorAll<HTMLElement>('.review .choices button')].find((b) => b.textContent === 'Today')!
-  today.click()
-  await settle()
-  expect(document.body.textContent).toContain('All done, with 1 for today.')
-  await click('Go to the greenhouse')
-  expect(document.querySelector('.review')).toBeNull()
-  backend.ReviewService.Due.mockResolvedValue(false)
+  expect(document.querySelector('.home.day')).not.toBeNull()
+  backend.TopicService.NewDay.mockResolvedValue(false)
   focused.mockRestore()
+})
+
+it('goes back to the day when the window stayed in front overnight', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(2026, 11, 10, 23, 0) })
+  const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const at = async (day: number, hour: number, minute = 0) => {
+    vi.setSystemTime(new Date(2026, 11, day, hour, minute))
+    vi.advanceTimersByTime(5000)
+    await new Promise((r) => setTimeout(r, 350))
+    await settle()
+  }
+  try {
+    await open(Main)
+    await new Promise((r) => setTimeout(r, 20))
+    backend.TopicService.NewDay.mockResolvedValue(true)
+    const topicOpen = () => find('Start Claude') !== undefined
+    listeners.get('open')!({ data: 'a' })
+    await settle()
+    await at(11, 3, 50) // still the same day
+    expect(topicOpen()).toBe(true)
+    await at(11, 8)
+    expect(topicOpen()).toBe(false)
+
+    listeners.get('open')!({ data: 'a' })
+    await settle()
+    await at(11, 12) // once a day
+    expect(topicOpen()).toBe(true)
+
+    vi.setSystemTime(new Date(2026, 11, 12, 8))
+    await press({ key: 'x' }) // already at work
+    await at(12, 8, 30)
+    expect(topicOpen()).toBe(true)
+  } finally {
+    backend.TopicService.NewDay.mockResolvedValue(false)
+    focused.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+// The backend, as far as planning goes.
+function growing(ts: TopicView[]) {
+  let active = ts
+  let harvested: TopicView[] = []
+  const today = currentDay()
+  const set = (id: string, p: Partial<TopicView>) => {
+    active = active.map((t) => (t.id === id ? { ...t, ...p } : t))
+    listeners.get('topics')!({})
+  }
+  backend.TopicService.Active.mockImplementation(async () => active)
+  backend.TopicService.Herbarium.mockImplementation(async () => harvested)
+  const plan = async (id: string, next: string) => {
+    const day = /^\d/.test(next) && next !== today
+    set(id, day ? { next, horizon: next < addDays(today, 7) ? 'week' : 'month' } : { next: '', horizon: next === today ? 'today' : next })
+  }
+  ;(backend.TopicService.PlanNext as ReturnType<typeof vi.fn>).mockImplementation(plan)
+  ;(backend.TopicService.DoneForToday as ReturnType<typeof vi.fn>).mockImplementation((id: string) => plan(id, addDays(today, 4)))
+  ;(backend.TopicService.Harvest as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) => {
+    harvested = active.filter((t) => t.id === id).map((t) => ({ ...t, status: 'harvested' }))
+    active = active.filter((t) => t.id !== id)
+    listeners.get('topics')!({})
+  })
+  ;(backend.TopicService.Replant as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+    active = [...active, ...harvested.map((t) => ({ ...t, status: 'active' }))]
+    harvested = []
+    listeners.get('topics')!({})
+  })
+}
+const section = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!
+const row = (title: string) => [...document.querySelectorAll<HTMLElement>('.home ul[data-drop] > li')].find((l) => l.textContent!.includes(title))
+const inRow = async (title: string, label: string) => {
+  ;[...row(title)!.querySelectorAll('button')].find((b) => b.textContent === label)!.click()
+  await settle()
+  await settle()
+}
+
+it('deals with the topics of the day', async () => {
+  growing([
+    { ...topic, claudeState: 'waiting_input', bud: true, dueDate: '2020-01-01' }, { ...topic, id: 'b', title: 'Call the bank', late: true },
+    { ...topic, id: 'c', title: 'Orion', minutesReady: true, bud: true }, { ...topic, id: 'd', title: 'Taxes', horizon: 'month' },
+  ])
+  await open(Main)
+  const summary = () => document.querySelector('.summary')!.textContent
+  expect(summary()).toBe('3 topics for today, 2 waiting for you.')
+  expect(row('Fix the DNS')!.textContent).toMatch(/Claude has a question.*was due 1 Jan/)
+  expect(row('Call the bank')!.textContent).toContain('Left from an earlier day')
+  expect(section('Within a month').textContent).toContain('Taxes')
+
+  await inRow('Call the bank', 'Done for today')
+  expect(summary()).toBe('2 topics for today, 2 waiting for you.')
+  expect(row('Call the bank')!.textContent).toContain('Next: ')
+  const next = row('Call the bank')!.querySelector('select')!
+  next.value = 'someday'
+  next.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+  await settle()
+  expect(row('Call the bank')!.textContent).toContain('Next: Someday')
+  await inRow('Call the bank', 'Undo')
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('b', 'today')
+  expect(summary()).toBe('3 topics for today, 2 waiting for you.')
+
+  await inRow('Fix the DNS', 'Harvest')
+  expect(row('Fix the DNS')!.textContent).toContain('Harvested')
+  await inRow('Fix the DNS', 'Undo')
+  expect(backend.TopicService.Replant).toHaveBeenCalledWith('a')
+  expect(row('Fix the DNS')!.textContent).toContain('Claude has a question')
+
+  backend.MeetingService.List.mockResolvedValue([{ id: 'm1', mode: 'call', recording: false, startedAt: 1, durationMs: 1, ...untouched, hasMinutes: true, minutesUnread: true }])
+  backend.MinutesService.Open.mockResolvedValue({ summary: 'We launch in March.', decisions: [], actions: [] })
+  await inRow('Orion', 'Read')
+  await settle()
+  expect(backend.MinutesService.Open).toHaveBeenCalledWith('m1')
+})
+
+async function dragTo(from: HTMLElement, to: HTMLElement, end = 'pointerup') {
+  const fire = (target: EventTarget, type: string, x: number) =>
+    target.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 0 }), { pointerId: 1 }))
+  document.elementFromPoint = () => to
+  fire(from, 'pointerdown', 0)
+  fire(window, 'pointermove', 3)
+  flushSync()
+  expect(document.querySelector('.ghost-plant')).toBeNull() // not a drag yet
+  fire(window, 'pointermove', 50)
+  flushSync()
+  expect(document.querySelector('.ghost-plant')).not.toBeNull()
+  if (end === 'Escape') await press({ key: 'Escape' })
+  fire(window, 'pointerup', 50)
+  from.click() // as browsers do when both ends are in the same element
+  await settle()
+  await settle()
+  expect(document.querySelector('.ghost-plant')).toBeNull()
+}
+
+it('zooms out, and moves plants from one day to another', async () => {
+  const today = currentDay()
+  const [tomorrow, later] = [addDays(today, 1), addDays(today, 3)]
+  growing([topic, { ...topic, id: 'b', title: 'Trip', horizon: 'week', next: tomorrow, dueDate: later }, { ...topic, id: 'c', title: 'Hiring', horizon: 'week' }])
+  await open(Main)
+  await press({ code: 'Digit2', metaKey: true })
+  const day = (d: string) => document.querySelector<HTMLElement>(`[data-drop="${d}"]`)!
+  expect(document.querySelector('.home.week')).not.toBeNull()
+  expect(day(tomorrow).textContent).toContain('Trip')
+  expect(day(later).querySelector('.flag')!.textContent).toContain('Trip') // its deadline
+  expect(section('No day yet').textContent).toContain('Hiring')
+
+  await dragTo(day(tomorrow).querySelector('.card')!, day(addDays(today, 2)))
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('b', addDays(today, 2))
+  expect(day(addDays(today, 2)).textContent).toContain('Trip')
+  expect(document.querySelector('.home')).not.toBeNull() // the click did not open it
+  await click('Undo')
+  expect(day(tomorrow).textContent).toContain('Trip')
+
+  backend.TopicService.PlanNext.mockClear()
+  await dragTo(day(tomorrow).querySelector('.card')!, day(later), 'Escape')
+  await dragTo(day(today).querySelector('.card')!, day(today))
+  expect(backend.TopicService.PlanNext).not.toHaveBeenCalled()
+
+  await click('Month')
+  expect(document.querySelectorAll('.month li[aria-label]')).toHaveLength(35)
+  await dragTo(section('No day yet').querySelector('button')!, section('Someday'))
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('c', 'someday')
+  expect(section('Someday').textContent).toContain('Hiring')
+  await new Promise((r) => setTimeout(r, 5))
+  section('Someday').querySelector('button')!.click() // a plain click opens
+  await settle()
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('c')
+  await click('‹ Month')
+  await click('Today')
+  expect(document.querySelector('.home.day')).not.toBeNull()
+})
+
+it('asks for a day when a plant is left for this week or this month', async () => {
+  const today = currentDay()
+  growing([topic, { ...topic, id: 'b', title: 'Hiring', horizon: 'week' }])
+  backend.TopicService.PlanNext.mockClear()
+  await open(Main)
+  const ask = () => document.querySelector<HTMLElement>('[role=dialog]')
+  const answers = () => [...ask()!.querySelectorAll<HTMLElement>('.days button')]
+  const dns = () => row('Fix the DNS')!.querySelector<HTMLElement>('.topic')!
+
+  await dragTo(dns(), section('This week'))
+  expect(ask()!.textContent).toContain('When will you work on it?')
+  expect(answers()).toHaveLength(6)
+  expect(backend.TopicService.PlanNext).not.toHaveBeenCalled()
+  await press({ key: 'Escape' }) // it stays where it was
+  expect(ask()).toBeNull()
+  expect(row('Fix the DNS')).toBeDefined()
+
+  await dragTo(dns(), section('This week'))
+  await new Promise((r) => setTimeout(r, 5))
+  answers()[0].click()
+  await settle()
+  await settle()
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('a', addDays(today, 1))
+  expect(ask()).toBeNull()
+  await click('Undo')
+  await settle()
+  await dragTo(dns(), section('Within a month'))
+  await new Promise((r) => setTimeout(r, 5))
+  expect(answers()[1].textContent).toContain('In 2 weeks')
+  answers()[1].click()
+  await settle()
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('a', addDays(today, 14))
+
+  // Those left without a day before can be given one.
+  section('This week').querySelector<HTMLElement>('.choose')!.click()
+  await settle()
+  answers()[2].click()
+  await settle()
+  await settle()
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('b', addDays(today, 3))
+  expect(document.querySelector('.choose')).toBeNull()
+})
+
+it('leaves alone the greenhouses that are off today', async () => {
+  const closed = { ...work, ownSchedule: true, days: [] }
+  houses.items = [home, closed]
+  backend.TopicService.Active.mockResolvedValue([topic, { ...topic, id: 'b', title: 'Report', greenhouseId: 'g2' }])
+  await open(Main)
+  expect(row('Report')).toBeUndefined()
+  expect(section('Day off').textContent).toContain('Report')
+  await click('Work')
+  expect(row('Report')).toBeDefined()
 })

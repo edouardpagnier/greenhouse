@@ -1,12 +1,11 @@
 <!--
-  Internal page to tune the plants: every size at every vigor, then the two
-  real views with made-up topics. With `wails3 dev` or `npm run dev` running,
+  Internal page to tune the plants: every size at every vigor, then the
+  list of the menu bar window with made-up topics. With `wails3 dev` or `npm run dev` running,
   open http://127.0.0.1:9245/#/demo in a browser.
 -->
 <script lang="ts">
   import type { TopicView } from '../lib/api'
   import { SIZES } from '../lib/geometry'
-  import GreenhouseView from '../lib/components/GreenhouseView.svelte'
   import Plant from '../lib/components/Plant.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
 
@@ -53,7 +52,6 @@
   </table>
   <div class="views">
     <aside><TopicList items={topics} onselect={() => {}} /></aside>
-    <main><GreenhouseView items={topics} onselect={() => {}} /></main>
   </div>
 </div>
 
@@ -62,6 +60,6 @@
   .controls { display: flex; gap: 14px; align-items: center; margin: 0 0 8px; }
   th { font-weight: 500; color: var(--text-soft); }
   td div { display: flex; align-items: flex-end; }
-  .views { display: grid; grid-template-columns: 290px 810px; margin-top: 20px; border: 1px solid var(--line); width: max-content; }
+  .views { display: grid; grid-template-columns: 290px; margin-top: 20px; border: 1px solid var(--line); width: max-content; }
   aside { background: var(--bg-sunken); padding: 12px 6px; }
 </style>

@@ -28,7 +28,6 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/minutes"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
 	"github.com/edouardpagnier/greenhouse/internal/remind"
-	"github.com/edouardpagnier/greenhouse/internal/review"
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/store"
 	"github.com/edouardpagnier/greenhouse/internal/term"
@@ -189,7 +188,6 @@ func Run(assets fs.FS) error {
 			application.NewService(&GreenhouseService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer}),
 			application.NewService(meetings),
 			application.NewService(&SearchService{store: st}),
-			application.NewService(&ReviewService{review: &review.Service{Garden: g, Store: st}}),
 			application.NewService(&MinutesService{store: st, writer: writer, pub: pub}),
 			application.NewService(&TranscriptService{recorder: recorder, transcriber: transcriber}),
 		},
