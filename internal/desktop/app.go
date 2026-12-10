@@ -185,6 +185,7 @@ func Run(assets fs.FS) error {
 			application.NewService(settings),
 			application.NewService(&GreenhouseService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer}),
 			application.NewService(meetings),
+			application.NewService(&SearchService{store: st}),
 			application.NewService(&MinutesService{store: st, writer: writer, pub: pub}),
 			application.NewService(&TranscriptService{recorder: recorder, transcriber: transcriber}),
 		},

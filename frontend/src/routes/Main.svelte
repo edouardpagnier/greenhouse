@@ -1,8 +1,8 @@
 <!-- Main window: topic list on the left, selected topic on the right. -->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { Events } from '@wailsio/runtime'
-  import { AppService, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, TopicService } from '../lib/api'
+  import { AppService, EVENT_OPEN_SEARCH, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, TopicService, type SearchHit } from '../lib/api'
   import { topics } from '../lib/topics.svelte'
   import { terminals } from '../lib/terminals.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
@@ -12,21 +12,39 @@
   import GreenhouseSwitcher from '../lib/components/GreenhouseSwitcher.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
   import RecordingBar from '../lib/components/RecordingBar.svelte'
+  import Search from '../lib/components/Search.svelte'
   import Settings from '../lib/components/Settings.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
-  let view = $state<'greenhouse' | 'herbarium' | 'settings' | 'greenhouses'>('greenhouse')
+  let view = $state<'greenhouse' | 'herbarium' | 'harvested' | 'search' | 'settings' | 'greenhouses'>('greenhouse')
   let selected = $state<string | null>(null)
   let current = $derived(topics.byId(selected))
+  /** What the search found in the selected topic. */
+  let found = $state.raw<SearchHit>()
+  let searching = $state<Search>()
 
-  function select(id: string) {
+  function select(id: string, hit?: SearchHit) {
     view = 'greenhouse'
     selected = id
+    found = hit
     // Opened from elsewhere (a reminder, say): follow it to its greenhouse.
     const t = topics.byId(id)
     if (t && topics.current && t.greenhouseId !== topics.current) void topics.choose(t.greenhouseId)
     // Opening a topic counts as tending it.
     TopicService.Tend(id).catch(() => {})
+  }
+
+  /** A harvested topic can be read. */
+  function read(id: string, hit?: SearchHit) {
+    view = 'harvested'
+    selected = id
+    found = hit
+  }
+
+  async function showSearch() {
+    view = 'search'
+    await tick()
+    searching?.focus()
   }
 
   /** Back to the whole greenhouse, with no topic open. */
@@ -58,9 +76,11 @@
     const offTopic = Events.On(EVENT_OPEN_TOPIC, (ev: { data: string }) => {
       if (ev.data) select(ev.data)
     })
+    const offSearch = Events.On(EVENT_OPEN_SEARCH, showSearch)
     const offSettings = Events.On(EVENT_OPEN_SETTINGS, () => (view = 'settings'))
     return () => {
       offTopic()
+      offSearch()
       offSettings()
     }
   })
@@ -71,36 +91,39 @@
     <div class="top drag">
       <nav class="no-drag">
         <button class="ghost" class:active={view === 'greenhouse'} onclick={showGreenhouse}>Greenhouse</button>
-        <button class="ghost" class:active={view === 'herbarium'} onclick={() => (view = 'herbarium')}>
+        <button class="ghost" class:active={view === 'herbarium' || view === 'harvested'} onclick={() => (view = 'herbarium')}>
           Herbarium {#if topics.visibleHerbarium.length}<span class="faint">{topics.visibleHerbarium.length}</span>{/if}
         </button>
       </nav>
     </div>
     <div class="switch"><GreenhouseSwitcher onchosen={greenhouseChosen} onedit={() => (view = 'greenhouses')} /></div>
-    <div class="plant-box"><PlantInput onplanted={select} /></div>
+    <div class="plant-box"><PlantInput onplanted={(id) => select(id)} /></div>
     <div class="list">
       {#if topics.loaded && topics.visible.length === 0}
         <p class="faint empty">This greenhouse is empty. Plant a topic above.</p>
       {/if}
-      <TopicList items={topics.visible} {selected} onselect={select} />
+      <TopicList items={topics.visible} {selected} onselect={(id) => select(id)} />
     </div>
-    <div class="recording"><RecordingBar onopen={select} /></div>
+    <div class="recording"><RecordingBar onopen={(id) => select(id)} /></div>
     <footer>
+      <button class="ghost" class:active={view === 'search'} onclick={showSearch} title="⌘F">Search</button>
       <button class="ghost" class:active={view === 'settings'} onclick={() => (view = 'settings')}>Settings</button>
     </footer>
   </aside>
 
   <main>
     {#if view === 'herbarium'}
-      <Herbarium onreplanted={select} />
+      <Herbarium onreplanted={(id) => select(id)} onopen={(id) => read(id)} />
+    {:else if view === 'search'}
+      <Search bind:this={searching} onopen={(r, hit) => (r.harvested ? read : select)(r.topicId, hit)} />
     {:else if view === 'settings'}
       <Settings />
     {:else if view === 'greenhouses'}
       <Greenhouses />
-    {:else if current && current.status === 'active'}
-      <TopicPanel topic={current} />
+    {:else if current && (current.status === 'active' || view === 'harvested')}
+      <TopicPanel topic={current} {found} onreplanted={(id) => select(id)} />
     {:else if topics.visible.length}
-      <GreenhouseView items={topics.visible} onselect={select} />
+      <GreenhouseView items={topics.visible} onselect={(id) => select(id)} />
     {:else}
       <div class="placeholder drag">
         <p class="faint">Plant a topic to start this greenhouse.</p>

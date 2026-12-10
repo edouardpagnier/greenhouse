@@ -1,6 +1,6 @@
 <!-- Right-hand panel of the main window: one topic, editable. -->
 <script lang="ts">
-  import { TopicService, type MeetingInfo, type TopicPatch, type TopicView } from '../api'
+  import { MeetingService, TopicService, type MeetingInfo, type SearchHit, type TopicPatch, type TopicView } from '../api'
   import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, snoozeLabel, toDateTimeInput, tomorrowMorning } from '../format'
   import Meetings from './Meetings.svelte'
   import Minutes from './Minutes.svelte'
@@ -10,14 +10,16 @@
   import { topics } from '../topics.svelte'
   import { terminals } from '../terminals.svelte'
 
-  let { topic }: { topic: TopicView } = $props()
+  let {
+    topic, found, onreplanted,
+  }: { topic: TopicView; found?: SearchHit; onreplanted?: (id: string) => void } = $props()
 
   let error = $state('')
   let showNotes = $state(true)
   let title = $state('')
   let notes = $state('')
   let pickingSnooze = $state(false)
-  let shown = $state<{ meeting: MeetingInfo; view: 'transcript' | 'minutes' }>()
+  let shown = $state<{ meeting: MeetingInfo; view: 'transcript' | 'minutes'; segment?: number }>()
   let snoozeDate = $state('')
   let editingId = ''
   let notesTimer: ReturnType<typeof setTimeout> | undefined
@@ -36,6 +38,38 @@
       shown = undefined
     }
   })
+
+  // Opens what the search found.
+  let id = $derived(topic.id)
+  $effect(() => {
+    const hit = found
+    const topicId = id
+    if (!hit) return
+    if (hit.in === 'notes') {
+      showNotes = true
+      shown = undefined
+      return
+    }
+    let gone = false
+    MeetingService.List(topicId)
+      .then((list) => {
+        const meeting = list?.find((m) => m.id === hit.meetingId)
+        if (gone || !meeting) return
+        if (hit.in === 'minutes') shown = { meeting, view: 'minutes' }
+        else shown = { meeting, view: 'transcript', segment: hit.segment }
+      })
+      .catch((e) => (error = String(e)))
+    return () => (gone = true)
+  })
+
+  async function replant() {
+    try {
+      await TopicService.Replant(topic.id)
+      onreplanted?.(topic.id)
+    } catch (e) {
+      error = String(e)
+    }
+  }
 
   async function save(patch: TopicPatch): Promise<boolean> {
     try {
@@ -138,6 +172,7 @@
         onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
         aria-label="Title"
         maxlength="200"
+        readonly={topic.status !== 'active'}
       />
       <div class="meta">
         {#if claudeStateLabel(topic.claudeState)}
@@ -202,24 +237,22 @@
     {/if}
   </section>
 
-  {#if topic.status === 'active'}
-    <Meetings
-      {topic}
-      shown={shown?.meeting.id}
-      view={shown?.view}
-      onshow={(meeting, view) => (shown = shown?.meeting.id === meeting.id && shown.view === view ? undefined : { meeting, view })}
-    />
-    {#if shown}
-      {#key shown}
-        {#if shown.view === 'minutes'}
-          <Minutes meeting={shown.meeting} {topic} onclose={() => (shown = undefined)} />
-        {:else}
-          <Transcript meeting={shown.meeting} onclose={() => (shown = undefined)} />
-        {/if}
-      {/key}
-    {:else}
-      <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} />
-    {/if}
+  <Meetings
+    {topic}
+    shown={shown?.meeting.id}
+    view={shown?.view}
+    onshow={(meeting, view) => (shown = shown?.meeting.id === meeting.id && shown.view === view ? undefined : { meeting, view })}
+  />
+  {#if shown}
+    {#key shown}
+      {#if shown.view === 'minutes'}
+        <Minutes meeting={shown.meeting} {topic} onclose={() => (shown = undefined)} />
+      {:else}
+        <Transcript meeting={shown.meeting} segment={shown.segment} onclose={() => (shown = undefined)} />
+      {/if}
+    {/key}
+  {:else if topic.status === 'active'}
+    <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} />
   {/if}
 
   {#if topic.status === 'active'}
@@ -239,6 +272,11 @@
         {#if topic.dormant}<button class="ghost" onclick={() => snooze(0)}>Wake up</button>{/if}
       </div>
       <button class="primary" onclick={harvest}>Harvest</button>
+    </footer>
+  {:else}
+    <footer>
+      <span class="muted">Harvested {dayOf(topic.harvestedAt)}. Replant it to work on it again.</span>
+      <button onclick={replant}>Replant</button>
     </footer>
   {/if}
 
@@ -267,7 +305,7 @@
   .hint { margin: -6px 0 0; font-size: 11px; }
   .notes textarea { width: 100%; min-height: 70px; max-height: 30vh; resize: vertical; margin-top: 4px; font-family: var(--font); }
   .toggle { padding-left: 0; color: var(--text-soft); }
-  footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  footer { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .snooze { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .error { margin: 0; color: var(--sun); }
 </style>

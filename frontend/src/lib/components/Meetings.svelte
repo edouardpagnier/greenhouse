@@ -36,6 +36,9 @@
     removing = error = ''
     if (untrack(() => topic.minutesReady)) open = true
   })
+  $effect(() => {
+    if (shown) open = true // also from the search
+  })
   let live = $derived(meeting.transcription)
   let revision = $derived(live?.revision)
   let written = $derived(meeting.minutes?.revision)
@@ -44,6 +47,7 @@
     void recording
     void revision
     void written
+    void topic.minutesReady // read from elsewhere
     void load(id)
   })
 
@@ -78,7 +82,7 @@
     {#if items.length}
       <button class="ghost toggle" onclick={() => (open = !open)} aria-expanded={open}>{open ? '▾' : '▸'} Meetings {items.length}</button>
     {/if}
-    {#key id}<RecordMeeting topicId={id} onstarted={() => (open = true)} />{/key}
+    {#if topic.status === 'active'}{#key id}<RecordMeeting topicId={id} onstarted={() => (open = true)} />{/key}{/if}
   </div>
   {#if open && items.length}
     <ul>

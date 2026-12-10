@@ -1,23 +1,27 @@
 <!-- The text of a meeting. Paragraphs are editable; emptying one removes it. -->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { Clipboard } from '@wailsio/runtime'
   import { TranscriptService, type MeetingInfo, type Segment } from '../api'
   import { clockTime, engineLabel, meetingLabel } from '../format'
   import { grow } from '../grow'
 
-  let { meeting, onclose }: { meeting: MeetingInfo; onclose: () => void } = $props()
+  let { meeting, segment, onclose }: { meeting: MeetingInfo; segment?: number; onclose: () => void } = $props()
 
   const SPEAKERS: Record<string, string> = { me: 'You', others: 'Others', room: 'Room' }
 
   let segments = $state<Segment[]>([])
   let error = $state('')
   let copied = $state(false)
+  let page: HTMLElement
   let saving: Promise<unknown> = Promise.resolve()
 
   onMount(async () => {
     try {
       segments = (await TranscriptService.Transcript(meeting.id)) ?? []
+      if (segment === undefined) return
+      await tick()
+      page.querySelectorAll('.segment')[segment]?.scrollIntoView({ block: 'center' })
     } catch (e) {
       error = String(e)
     }
@@ -45,7 +49,7 @@
   }
 </script>
 
-<section class="transcript" aria-label="Transcript">
+<section bind:this={page} class="transcript" aria-label="Transcript">
   <header>
     <strong>{meetingLabel(meeting.startedAt)}</strong>
     <span class="faint">{engineLabel(meeting.engine)}</span>
@@ -56,7 +60,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="text">
     {#each segments as s, i (i)}
-      <div class="segment">
+      <div class="segment" class:found={i === segment}>
         <span class="faint time">{clockTime(s.startMs)}</span>
         {#if s.speaker === 'room'}
           <span class="who">Room</span>
@@ -82,6 +86,7 @@
   .spacer { flex: 1; }
   .text { flex: 1; overflow: auto; padding: 8px 12px; }
   .segment { display: grid; grid-template-columns: 52px 58px 1fr; align-items: start; gap: 4px; }
+  .found { border-radius: 7px; background: var(--sun-soft); }
   .time { padding-top: 5px; font-variant-numeric: tabular-nums; }
   .who { padding: 4px 6px; text-align: left; color: var(--text-soft); }
   .who.me { color: var(--leaf); }

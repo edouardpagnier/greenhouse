@@ -5,7 +5,7 @@
   import GreenhouseDot from './GreenhouseDot.svelte'
   import { topics } from '../topics.svelte'
 
-  let { onreplanted }: { onreplanted: (id: string) => void } = $props()
+  let { onreplanted, onopen }: { onreplanted: (id: string) => void; onopen: (id: string) => void } = $props()
 
   let confirming = $state<string | null>(null)
   let error = $state('')
@@ -43,7 +43,7 @@
         <li>
           <GreenhouseDot topic={t} />
           <div class="info">
-            <span class="title">{t.title}</span>
+            <button class="ghost title" onclick={() => onopen(t.id)}>{t.title}</button>
             <span class="faint">planted {day(t.createdAt)} · harvested {day(t.harvestedAt)}</span>
           </div>
           {#if confirming === t.id}
@@ -76,7 +76,7 @@
     border-bottom: 1px solid var(--line);
   }
   .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { align-self: flex-start; max-width: 100%; margin-left: -10px; padding-top: 0; padding-bottom: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .confirm { font-size: 12px; }
   .empty { margin-top: 40px; text-align: center; }
   .error { color: var(--sun); }

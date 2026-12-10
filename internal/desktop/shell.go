@@ -20,6 +20,7 @@ const (
 	EventTopicsChanged = "topics:changed"
 	EventOpenTopic     = "nav:open-topic"
 	EventOpenSettings  = "nav:open-settings"
+	EventOpenSearch    = "nav:open-search"
 )
 
 func init() {
@@ -115,6 +116,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 	s.stopItem = menu.Add("Stop Recording").SetHidden(true).OnClick(func(*application.Context) { go recorder.Stop("") })
 	menu.Add("Open Greenhouse").OnClick(func(*application.Context) { s.ShowMain() })
 	menu.Add("Plant a Topic…").OnClick(func(*application.Context) { s.quick.show() })
+	menu.Add("Search…").OnClick(func(*application.Context) { s.OpenSearch() })
 	menu.Add("Settings…").OnClick(func(*application.Context) { s.OpenSettings() })
 	menu.AddSeparator()
 	menu.Add("Quit Greenhouse").OnClick(func(*application.Context) { app.Quit() })
@@ -205,6 +207,13 @@ func (s *Shell) OpenSettings() {
 	s.tray.Hide()
 	s.ShowMain()
 	s.app.Event.Emit(EventOpenSettings)
+}
+
+// OpenSearch shows the main window on the search screen.
+func (s *Shell) OpenSearch() {
+	s.tray.Hide()
+	s.ShowMain()
+	s.app.Event.Emit(EventOpenSearch)
 }
 
 // SetBud switches the menu bar icon between the plain leaf and the leaf

@@ -9,14 +9,15 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
   listeners: new Map<string, (ev: { data?: unknown }) => void>(),
   backend: {
     TopicService: {
-      Active: vi.fn(), Herbarium: vi.fn(async () => []), Tend: vi.fn(async () => {}),
-      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}),
+      Active: vi.fn(), Herbarium: vi.fn(async (): Promise<TopicView[]> => []), Tend: vi.fn(async () => {}),
+      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}),
     },
     AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
     GreenhouseService: {
       List: vi.fn(), Choose: vi.fn(), Save: vi.fn(), Add: vi.fn(), Order: vi.fn(), Remove: vi.fn(), RemoveWithTopics: vi.fn(),
     },
     MeetingService: { State: vi.fn(), List: vi.fn(), Start: vi.fn(), Stop: vi.fn(async () => {}), Delete: vi.fn(async () => {}) },
+    SearchService: { Find: vi.fn() },
     MinutesService: {
       State: vi.fn(async () => ({ meetingId: '', revision: 0 })), Write: vi.fn(async () => {}), Cancel: vi.fn(async () => {}),
       Open: vi.fn(), Save: vi.fn(async () => {}),
@@ -30,7 +31,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
 }))
 vi.mock('../lib/api', () => ({
   ...backend,
-  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_MINUTES: 'minutes', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_QUICK_SHOWN: 'quick',
+  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_MINUTES: 'minutes', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_OPEN_SEARCH: 'search', EVENT_QUICK_SHOWN: 'quick',
 }))
 vi.mock('@wailsio/runtime', () => ({
   Clipboard: clipboard,
@@ -580,4 +581,48 @@ it('follows, edits, copies and plants the minutes of a meeting', async () => {
   await click('Replace')
   expect(backend.MinutesService.Write).toHaveBeenCalledWith('m1')
   expect(find('Start Claude')).toBeDefined()
+})
+
+it('searches everywhere and opens what it found', async () => {
+  Element.prototype.scrollIntoView = vi.fn() // not in jsdom
+  const old: TopicView = { ...topic, id: 'h', title: 'Old budget', status: 'harvested', harvestedAt: 1, notes: 'The budget of 2025' }
+  backend.TopicService.Herbarium.mockResolvedValue([old])
+  const part = (text: string, hit = false) => ({ text, hit })
+  const hit = { in: 'transcript', meetingId: 'm1', startedAt: 1, segment: 1, startMs: 65_000, excerpt: [part('The '), part('budget', true)] }
+  backend.SearchService.Find.mockResolvedValue([
+    { topicId: 'a', greenhouseId: 'g1', harvested: false, title: [part('Fix the DNS')], hits: [hit] },
+    { topicId: 'h', greenhouseId: 'g1', harvested: true, title: [part('Old '), part('budget', true)], hits: [] },
+  ])
+  backend.MeetingService.List.mockResolvedValue([{ ...recorded, hasTranscript: true, engine: 'system', language: 'en' }])
+  backend.TranscriptService.Transcript.mockResolvedValue([
+    { speaker: 'others', startMs: 0, text: 'Hello.' }, { speaker: 'me', startMs: 65_000, text: 'The budget' },
+  ])
+  await open(Main)
+  listeners.get('search')!({})
+  await settle()
+  const field = document.querySelector<HTMLInputElement>('input[aria-label="Search"]')!
+  expect(document.activeElement).toBe(field)
+  field.value = 'budget'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) // without waiting
+  await settle()
+  await settle()
+  expect(backend.SearchService.Find).toHaveBeenCalledExactlyOnceWith('budget')
+  expect(backend.TopicService.Tend).toHaveBeenCalledWith('a')
+  expect(document.querySelector('.segment.found textarea')).toHaveProperty('value', 'The budget')
+
+  await click('Search') // the results are still there
+  expect([...document.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['budget', 'budget'])
+  backend.TopicService.Tend.mockClear()
+  ;[...document.querySelectorAll<HTMLElement>('.results .title')][1].click()
+  await settle()
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Title"]')).toMatchObject({ value: 'Old budget', readOnly: true })
+  expect(backend.TopicService.Tend).not.toHaveBeenCalled()
+  expect(find('Start Claude')).toBeUndefined()
+  expect(find('Record a meeting…')).toBeUndefined()
+  await click('▸ Meetings 1')
+  expect(find('Transcript')).toBeDefined()
+  await click('Replant')
+  expect(backend.TopicService.Replant).toHaveBeenCalledWith('h')
+  backend.TopicService.Herbarium.mockResolvedValue([])
 })

@@ -4,6 +4,7 @@ export {
   GreenhouseService,
   MeetingService,
   MinutesService,
+  SearchService,
   SettingsService,
   TerminalService,
   TopicService,
@@ -14,6 +15,8 @@ export type {
   MeetingInfo,
   MeetingState,
   MinutesState,
+  SearchHit,
+  SearchResult,
   SettingsStatus,
   SettingsView,
   TermState,
@@ -24,6 +27,7 @@ export type {
 } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/desktop'
 
 export type { Action, Minutes, Segment } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/domain'
+export type { Part } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/search'
 export type { Choice } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/transcribe'
 
 // Event names, mirrored from internal/desktop.
@@ -32,6 +36,7 @@ export const EVENT_MEETING_STATE = 'meeting:state'
 export const EVENT_MINUTES = 'meeting:minutes'
 export const EVENT_TRANSCRIPTION = 'meeting:transcription'
 export const EVENT_OPEN_TOPIC = 'nav:open-topic'
+export const EVENT_OPEN_SEARCH = 'nav:open-search'
 export const EVENT_OPEN_SETTINGS = 'nav:open-settings'
 export const EVENT_QUICK_SHOWN = 'quick:shown'
 export const EVENT_TERM_DATA = 'term:data'
