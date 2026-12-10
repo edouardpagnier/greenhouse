@@ -99,6 +99,11 @@ notification, the same state is never notified twice, and nothing is sent
 between 22:00 and 08:00. Delays and quiet hours can be changed in the settings. Snooze a topic from the notification or from its
 panel.
 
+## Morning review
+
+The first time you open the window each day, Greenhouse lists the topics that
+need a decision: today, later or harvested. It can be turned off in the settings.
+
 ## Privacy and security
 
 - Everything is stored locally (`~/Library/Application Support/Greenhouse`). No
@@ -151,6 +156,7 @@ internal/garden       topic lifecycle: plant, tend, snooze, harvest, purge
 internal/plant        size (age) and vigor (attention) of a topic's plant, pure
 internal/prefs        user preferences and their defaults
 internal/remind       when to send a reminder, and the scheduler
+internal/review       topics that need a decision at the start of a day
 internal/search       finds words in topics and meetings
 internal/store        SQLite (modernc.org/sqlite) with versioned migrations
 internal/paths        data, scratch and runtime directories

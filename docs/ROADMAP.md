@@ -23,7 +23,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 13 | Search in topics, notes, transcripts and minutes | **Done** |
 | 14 | Claude knows its topic: title, due date, notes, minutes | **Done** |
 | 15 | Meetings: telling voices apart | Waiting for recordings to try it on |
-| 16 | Morning review | In progress, before step 15 |
+| 16 | Morning review | **Done**, before step 15 |
 | 17 | New look and layout | To explore together, no specification yet |
 
 What real meetings show to be wrong comes before new steps.
@@ -412,10 +412,18 @@ What exists:
 - A voiceprint is biometric data: nothing is kept to recognise someone from one
   meeting to the next without a decision of the user.
 
-### Step 16: morning review
+### Step 16: morning review (done)
 
-- On the first opening of the day: due dates, minutes to read, Claude waiting,
-  wilting plants. For each topic: today, later or done.
+- Opens by itself the first time the main window comes to the front each day, and
+  from *Review* at the bottom of the list. Not when the user is opening a topic
+  or doing something else, nor during a recording. A setting turns it off.
+- A day starts at 4:00. One that starts with nothing to decide has no review.
+- `internal/review`: Claude waiting or finished, minutes to read, overdue, due
+  within two days, rest over, planned for an earlier day, wilting. Most pressing
+  first. Every greenhouse, except on the days its own schedule leaves out.
+- For each topic: *Today*, *Later…* (rests until tomorrow 9:00, or another
+  horizon) or *Harvest*, with *Undo*. What was decided stays in the list for the
+  day.
 
 ### Step 17: new look and layout
 
