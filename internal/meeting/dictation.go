@@ -47,7 +47,7 @@ func (d *Dictation) Start() error {
 		tick := time.NewTicker(50 * time.Millisecond)
 		defer tick.Stop()
 		limit := int(MaxDictation.Seconds() * SampleRate)
-		for {
+		take := func() {
 			for n := s.Read(t.buf); n > 0; n = s.Read(t.buf) {
 				d.mu.Lock()
 				if len(d.samples) < limit {
@@ -55,6 +55,9 @@ func (d *Dictation) Start() error {
 				}
 				d.mu.Unlock()
 			}
+		}
+		for {
+			take()
 			if s.Changed() { // headphones plugged in: what was said is kept
 				d.mu.Lock()
 				d.err = errors.New("the microphone changed")
@@ -63,6 +66,7 @@ func (d *Dictation) Start() error {
 			}
 			select {
 			case <-stop:
+				take() // what came since the last tick
 				return
 			case <-tick.C:
 			}
