@@ -20,13 +20,11 @@ describe('plantShape', () => {
   it('stays inside its box', () => {
     for (const seed of seeds) for (const size of SIZES) for (const v of vigors) {
       const p = plantShape(seed, size, v)
-      for (const d of [...p.stems, ...p.leaves, ...p.fallen].map((x) => x.d)) {
-        for (const { x, y } of coords(d)) {
-          expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true)
-          expect(Math.abs(x)).toBeLessThanOrEqual(BOX.half)
-          expect(-y).toBeLessThanOrEqual(BOX.height)
-        }
-      }
+      // One expectation per plant: one per point takes seconds. NaN is outside too.
+      const outside = [...p.stems, ...p.leaves, ...p.fallen]
+        .flatMap((s) => coords(s.d))
+        .filter(({ x, y }) => !(Number.isFinite(y) && Math.abs(x) <= BOX.half && -y <= BOX.height))
+      expect(outside, `${seed} ${size} ${v}`).toEqual([])
     }
   })
 
