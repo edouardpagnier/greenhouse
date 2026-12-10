@@ -10,7 +10,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
   backend: {
     TopicService: {
       Active: vi.fn(), Herbarium: vi.fn(async (): Promise<TopicView[]> => []), Tend: vi.fn(async () => {}),
-      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}),
+      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), Snooze: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
     },
     AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
     GreenhouseService: {
@@ -18,6 +18,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
     },
     MeetingService: { State: vi.fn(), List: vi.fn(), Start: vi.fn(), Stop: vi.fn(async () => {}), Delete: vi.fn(async () => {}) },
     SearchService: { Find: vi.fn() },
+    ReviewService: { Due: vi.fn(async () => false), Items: vi.fn(), Seen: vi.fn(async () => {}) },
     MinutesService: {
       State: vi.fn(async () => ({ meetingId: '', revision: 0 })), Write: vi.fn(async () => {}), Cancel: vi.fn(async () => {}),
       Open: vi.fn(), Save: vi.fn(async () => {}),
@@ -61,7 +62,7 @@ const topic: TopicView = {
 }
 const defaults: SettingsView = {
   reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
-  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true, briefing: true,
+  quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true, briefing: true, review: true,
 }
 
 const greenhouse = (id: string, name: string, color: string): GreenhouseInfo => ({
@@ -625,4 +626,51 @@ it('searches everywhere and opens what it found', async () => {
   await click('Replant')
   expect(backend.TopicService.Replant).toHaveBeenCalledWith('h')
   backend.TopicService.Herbarium.mockResolvedValue([])
+})
+
+it('starts the day with a review, unless the user is busy', async () => {
+  const bank: TopicView = { ...topic, id: 'b', title: 'Call the bank', dueDate: '2020-01-01', horizon: 'week' }
+  backend.TopicService.Active.mockResolvedValue([topic, bank])
+  backend.ReviewService.Items.mockResolvedValue([{ topicId: 'b', reasons: ['overdue'] }, { topicId: 'a', reasons: ['planned'] }, { topicId: 'gone', reasons: ['wilting'] }])
+  backend.ReviewService.Due.mockResolvedValue(true)
+  const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  const wait = () => new Promise((r) => setTimeout(r, 350)).then(settle)
+  const front = () => window.dispatchEvent(new Event('focus'))
+  await open(Main)
+  expect(backend.ReviewService.Due).not.toHaveBeenCalled() // hidden
+
+  focused.mockReturnValue(true)
+  front()
+  listeners.get('open')!({ data: 'a' }) // from a reminder
+  await wait()
+  expect(find('Start Claude')).toBeDefined()
+  expect(backend.ReviewService.Seen).not.toHaveBeenCalled()
+
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
+  front()
+  await wait()
+  clock.mockRestore()
+  expect(backend.ReviewService.Seen).toHaveBeenCalledOnce()
+  expect(document.body.textContent).toContain('2 topics need a decision.')
+  expect(document.body.textContent).toContain('was due 1 Jan')
+
+  await click('Later…')
+  await click('This month')
+  expect(backend.TopicService.Update).toHaveBeenLastCalledWith('b', { horizon: 'month' })
+  await click('Undo')
+  expect(backend.TopicService.Update).toHaveBeenLastCalledWith('b', { horizon: 'week' })
+  await click('Harvest')
+  expect(backend.TopicService.Harvest).toHaveBeenCalledWith('b')
+  await click('Fix the DNS') // have a look, and come back
+  backend.ReviewService.Items.mockResolvedValue([])
+  await click('Review')
+  expect(document.body.textContent).toContain('1 topic needs a decision.')
+  const today = [...document.querySelectorAll<HTMLElement>('.review .choices button')].find((b) => b.textContent === 'Today')!
+  today.click()
+  await settle()
+  expect(document.body.textContent).toContain('All done, with 1 for today.')
+  await click('Go to the greenhouse')
+  expect(document.querySelector('.review')).toBeNull()
+  backend.ReviewService.Due.mockResolvedValue(false)
+  focused.mockRestore()
 })

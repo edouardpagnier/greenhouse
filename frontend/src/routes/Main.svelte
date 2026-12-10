@@ -2,7 +2,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { Events } from '@wailsio/runtime'
-  import { AppService, EVENT_OPEN_SEARCH, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, TopicService, type SearchHit } from '../lib/api'
+  import { AppService, EVENT_OPEN_SEARCH, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, ReviewService, TopicService, type SearchHit } from '../lib/api'
+  import { meeting } from '../lib/meeting.svelte'
   import { topics } from '../lib/topics.svelte'
   import { terminals } from '../lib/terminals.svelte'
   import TopicList from '../lib/components/TopicList.svelte'
@@ -12,18 +13,42 @@
   import GreenhouseSwitcher from '../lib/components/GreenhouseSwitcher.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
   import RecordingBar from '../lib/components/RecordingBar.svelte'
+  import Review from '../lib/components/Review.svelte'
   import Search from '../lib/components/Search.svelte'
   import Settings from '../lib/components/Settings.svelte'
   import PlantInput from '../lib/components/PlantInput.svelte'
 
-  let view = $state<'greenhouse' | 'herbarium' | 'harvested' | 'search' | 'settings' | 'greenhouses'>('greenhouse')
+  let view = $state<'greenhouse' | 'herbarium' | 'harvested' | 'review' | 'search' | 'settings' | 'greenhouses'>('greenhouse')
   let selected = $state<string | null>(null)
   let current = $derived(topics.byId(selected))
   /** What the search found in the selected topic. */
   let found = $state.raw<SearchHit>()
   let searching = $state<Search>()
 
+  // The review opens by itself when the window comes to the front, once a day.
+  // Not when the user is going somewhere, nor during a meeting.
+  let moves = 0
+  let lastMove = 0
+  function moving() {
+    moves++
+    lastMove = Date.now()
+  }
+  async function greet() {
+    if (!document.hasFocus() || meeting.state?.recording || Date.now() - lastMove < 500) return
+    const before = moves
+    try {
+      if (!(await ReviewService.Due())) return
+      await new Promise((r) => setTimeout(r, 300)) // a request to open a topic may follow
+      if (moves !== before || view === 'review') return
+      view = 'review'
+      await ReviewService.Seen()
+    } catch {
+      // It can be opened by hand.
+    }
+  }
+
   function select(id: string, hit?: SearchHit) {
+    moving()
     view = 'greenhouse'
     selected = id
     found = hit
@@ -36,12 +61,14 @@
 
   /** A harvested topic can be read. */
   function read(id: string, hit?: SearchHit) {
+    moving()
     view = 'harvested'
     selected = id
     found = hit
   }
 
   async function showSearch() {
+    moving()
     view = 'search'
     await tick()
     searching?.focus()
@@ -77,14 +104,23 @@
       if (ev.data) select(ev.data)
     })
     const offSearch = Events.On(EVENT_OPEN_SEARCH, showSearch)
-    const offSettings = Events.On(EVENT_OPEN_SETTINGS, () => (view = 'settings'))
+    const offSettings = Events.On(EVENT_OPEN_SETTINGS, () => {
+      moving()
+      view = 'settings'
+    })
+    void greet()
+    window.addEventListener('focus', greet)
     return () => {
+      window.removeEventListener('focus', greet)
       offTopic()
       offSearch()
       offSettings()
     }
   })
 </script>
+
+<!-- A click or a key means that the user is doing something. -->
+<svelte:window onpointerdowncapture={moving} onkeydowncapture={moving} />
 
 <div class="layout">
   <aside>
@@ -106,6 +142,7 @@
     </div>
     <div class="recording"><RecordingBar onopen={(id) => select(id)} /></div>
     <footer>
+      <button class="ghost" class:active={view === 'review'} onclick={() => (view = 'review')}>Review</button>
       <button class="ghost" class:active={view === 'search'} onclick={showSearch} title="⌘F">Search</button>
       <button class="ghost" class:active={view === 'settings'} onclick={() => (view = 'settings')}>Settings</button>
     </footer>
@@ -114,6 +151,8 @@
   <main>
     {#if view === 'herbarium'}
       <Herbarium onreplanted={(id) => select(id)} onopen={(id) => read(id)} />
+    {:else if view === 'review'}
+      <Review onopen={(t) => (t.status === 'harvested' ? read(t.id) : select(t.id))} onclose={showGreenhouse} />
     {:else if view === 'search'}
       <Search bind:this={searching} onopen={(r, hit) => (r.harvested ? read : select)(r.topicId, hit)} />
     {:else if view === 'settings'}

@@ -120,6 +120,11 @@
           <input type="checkbox" checked={status?.openAtLogin ?? false} onchange={(e) => setOpenAtLogin(e.currentTarget.checked)} />
         </label>
         <p class="hint">In the menu bar, without a window. Reminders need Greenhouse to be running.</p>
+        <label class="row">
+          <span>Start the day with a review</span>
+          <input type="checkbox" checked={settings.review} onchange={(e) => save({ review: e.currentTarget.checked })} />
+        </label>
+        <p class="hint">The first time you open the window each day, if some topics need a decision.</p>
       </section>
 
       <section>
