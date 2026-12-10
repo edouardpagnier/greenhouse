@@ -19,7 +19,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 9 | Several greenhouses | **Done** |
 | 10 | Meetings: recording | **Done** |
 | 11 | Meetings: local transcription | **Done** |
-| 12 | Meetings: minutes by Claude | Next |
+| 12 | Meetings: minutes by Claude | **Done** |
 
 Later, in no fixed order: morning review, search, cuttings (deriving a topic
 from another), telling voices apart in a room, Developer ID certificate and
@@ -341,16 +341,23 @@ What exists:
   transcription fails, is cancelled or finds nothing. A meeting transcribed in
   the wrong language cannot be transcribed again.
 
-### Step 12: minutes
+### Step 12: minutes (done)
 
-- A button runs `claude -p` in the background, apart from the topic's own
-  conversation and without tools: a transcript is untrusted text.
-- Summary, decisions, actions with their owner. In the language of the
-  meeting by default.
-- A bud when they are ready. Editable, copied in one click; an action can be
-  planted as a topic.
-- The transcript is sent to Anthropic only on that click, and the button says
-  so.
+- Once a meeting is transcribed, Claude writes its minutes in the background. A
+  setting turns this off; each meeting then has a button. First planned on a
+  click only, made automatic at the user's request.
+- **Trade-off**: each transcript is sent to Anthropic without another click,
+  with the user's own Claude Code account. The settings say so.
+- `internal/minutes`: one meeting at a time, apart from the topic's own
+  conversation. The queue is in the database and goes on after a restart. A
+  failure is shown and waits for the user, who can try again.
+- A transcript is untrusted text. `claude --print` runs in an empty folder with
+  no tools (`--tools ""`), without the user's hooks, MCP servers, skills or
+  CLAUDE.md (`--safe-mode`), and saves no conversation. The transcript goes
+  through standard input: arguments are visible to other processes.
+- Summary, decisions, actions with their owner and due date, in the language of
+  the meeting. A JSON schema gives the structure. Editable, copied as Markdown.
+- A bud until they are opened. An action can be planted as a topic.
 
 ## Decisions
 
@@ -380,7 +387,8 @@ What exists:
 - **Accepted risk**: the hook token is visible in the environment of the
   session's processes, i.e. to processes of the same user. It only protects
   the local endpoint from other local origins (browsers, other users).
-- Never pass `--bare` or `--safe-mode` (they disable hooks).
+- Never pass `--bare` or `--safe-mode` to a topic's session (they disable
+  hooks). Minutes use `--safe-mode` for that very reason.
 
 ## Security requirements
 

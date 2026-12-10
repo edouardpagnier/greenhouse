@@ -67,6 +67,11 @@ then the audio is deleted. The settings choose the language and the engine:
 Whisper, which first downloads its model (574 MB), or the speech recognition of
 macOS 26. The arrow next to *Stop* chooses another language for one meeting.
 
+Claude then writes the minutes: summary, decisions, and actions you can plant as
+topics. **This sends the transcript to Anthropic**, through your own Claude Code,
+which runs without tools and saves no conversation. Turn it off in the settings
+to ask for minutes one meeting at a time, or never.
+
 ## Quick plant
 
 Press ⌥⇧Space in any app, type a title, press Enter: the topic is planted for
@@ -87,6 +92,8 @@ panel.
 
 - Everything is stored locally (`~/Library/Application Support/Greenhouse`). No
   sync, no telemetry, no network service beyond `127.0.0.1`.
+- What you tell Claude goes to Anthropic, and so do the transcripts of meetings
+  when Claude writes their minutes.
 - Greenhouse never modifies your global Claude Code settings
   (`~/.claude/settings.json`); its hooks are injected per session.
 - Hook events are only accepted on `127.0.0.1`, with a random token generated
