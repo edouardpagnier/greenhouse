@@ -53,9 +53,12 @@ export class TopicTerminal {
     this.element.className = 'xterm-host'
     this.#term = new Terminal({
       fontFamily: '"SF Mono", ui-monospace, Menlo, monospace',
-      fontSize: 12.5,
-      lineHeight: 1.15,
+      fontSize: 13,
+      lineHeight: 1.35,
+      fontWeightBold: '600',
       cursorBlink: true,
+      cursorStyle: 'bar',
+      cursorWidth: 2,
       scrollback: 5000,
       allowProposedApi: true,
       theme: currentTheme(),

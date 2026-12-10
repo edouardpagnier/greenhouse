@@ -115,6 +115,10 @@ func Run(assets fs.FS) error {
 	}, logger)
 	launcher := claude.NewLauncher()
 	launcher.Binary = func() string { return g.Prefs(ctx).ClaudeBinary }
+	if launcher.PluginDir, err = claude.WriteLook(p.RunDir()); err != nil {
+		logger.Warn("write the theme of the sessions", "err", err)
+		launcher.PluginDir = ""
+	}
 	claudeDir := claude.ConfigDir(os.Environ())
 	sessions = session.New(session.Config{
 		Garden:     g,

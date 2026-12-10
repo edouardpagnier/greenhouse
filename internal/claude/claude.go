@@ -55,6 +55,8 @@ type Launcher struct {
 	// Binary returns the claude binary chosen by the user (absolute path), or
 	// "" for the one found by the shell. Optional.
 	Binary func() string
+	// PluginDir is a plugin loaded by the sessions of topics (WriteLook). Optional.
+	PluginDir string
 	// BaseEnv is the environment to start from (usually os.Environ()).
 	BaseEnv []string
 
@@ -92,6 +94,9 @@ func (l *Launcher) Command(o Options) (Launch, error) {
 	}
 	if o.SettingsPath != "" {
 		args = append(args, "--settings", o.SettingsPath)
+	}
+	if l.PluginDir != "" {
+		args = append(args, "--plugin-dir", l.PluginDir)
 	}
 	return Launch{Path: path, Args: args, Env: l.environ(o.Env)}, nil
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 )
 
@@ -77,6 +78,10 @@ func settingsJSON(executable string, pages int) ([]byte, error) {
 		start = append(start, hookCommand{Type: "command", Command: executable, Args: []string{Subcommand, strconv.Itoa(page)}, Timeout: 5})
 	}
 	return json.MarshalIndent(map[string]any{
+		"theme":              claude.Theme,
+		"spinnerTipsEnabled": false,
+		// The folder is shown above the terminal.
+		"env": map[string]string{"CLAUDE_CODE_HIDE_CWD": "1"},
 		"hooks": map[string][]hookGroup{
 			"SessionStart":     {{Hooks: start}},
 			"UserPromptSubmit": every,

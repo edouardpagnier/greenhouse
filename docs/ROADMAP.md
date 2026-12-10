@@ -488,6 +488,10 @@ Part 4:
   account. **It goes to Anthropic** with the transcripts and the briefings.
 - *New session…*, once a session has ended, starts a new conversation after a question.
   Claude Code keeps the previous one in its own history.
+- The terminal has larger, airier text, and Claude Code takes the colours of Greenhouse:
+  a theme in a generated plugin (`run/look`, nothing but colours), loaded with
+  `--plugin-dir` for the sessions of topics only. A theme chosen with `/theme` does not
+  apply in Greenhouse. Tips are off.
 
 ## Decisions
 
