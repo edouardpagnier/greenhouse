@@ -164,6 +164,7 @@ export class TopicTerminal {
     this.#have = 0
     this.#synced = true
     this.#pending = []
+    if (wasRunning) await this.start()
   }
 
   focus(): void {
