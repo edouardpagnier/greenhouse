@@ -481,6 +481,14 @@ Part 4:
   readable whatever theme Claude Code uses.
 - The menu bar window only shows the topics of the day, and what comes next.
 
+### After the first real meeting
+
+- Minutes are meant to be shared: third person, the user called by their name, and the
+  participants whose names were heard. The name is a setting, or the name of the
+  account. **It goes to Anthropic** with the transcripts and the briefings.
+- *New session…*, once a session has ended, starts a new conversation after a question.
+  Claude Code keeps the previous one in its own history.
+
 ## Decisions
 
 - **Distribution**: the app is for its maintainer for now. The Developer ID

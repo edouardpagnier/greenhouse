@@ -56,7 +56,7 @@ Each topic has its own Claude Code session, run in a terminal inside the app:
   `~/Library/Application Support/Greenhouse/scratch/<topic-id>/`);
 - later starts run `claude --resume <uuid>` in the same folder. Claude Code
   stores sessions per working directory, so changing a topic's folder starts a
-  new session;
+  new session. Once a session has ended, *New session…* also starts afresh;
 - the process keeps running when you switch topics or close the window; *End
   session* stops it, and quitting Greenhouse hangs up every session;
 - `claude` and your `PATH` are resolved once from your login shell, so tools
@@ -96,8 +96,9 @@ then the audio is deleted, unless you choose to keep it. The settings choose the
 Whisper, which first downloads its model (574 MB), or the speech recognition of
 macOS 26. The arrow next to *Stop* chooses another language for one meeting.
 
-Claude then writes the minutes: summary, decisions, and actions you can plant as
-topics. **This sends the transcript to Anthropic**, through your own Claude Code,
+Claude then writes the minutes: participants, summary, decisions, and actions you
+can plant as topics. They call you by your name, set in the settings, so that you
+can share them. **This sends the transcript to Anthropic**, through your own Claude Code,
 which runs without tools and saves no conversation. Turn it off in the settings
 to ask for minutes one meeting at a time, or never.
 
