@@ -23,7 +23,8 @@ func (s *Store) SaveMeeting(ctx context.Context, m domain.Meeting) error {
 // first.
 func (s *Store) ListMeetings(ctx context.Context, topicID string) ([]domain.Meeting, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, topic_id, mode, status, started_at, duration_ms,
-		has_audio, transcript IS NOT NULL, engine, language, COALESCE(pending, '') FROM meetings
+		has_audio, transcript IS NOT NULL, engine, language, COALESCE(pending, ''),
+		minutes IS NOT NULL, minutes_pending, minutes_unread FROM meetings
 		WHERE ? IN ('', topic_id) ORDER BY started_at DESC, id`, topicID)
 	if err != nil {
 		return nil, err
@@ -36,7 +37,8 @@ func (s *Store) ListMeetings(ctx context.Context, topicID string) ([]domain.Meet
 			started, duration int64
 		)
 		if err := rows.Scan(&m.ID, &m.TopicID, &m.Mode, &m.Status, &started, &duration,
-			&m.HasAudio, &m.HasTranscript, &m.Engine, &m.Language, &m.Pending); err != nil {
+			&m.HasAudio, &m.HasTranscript, &m.Engine, &m.Language, &m.Pending,
+			&m.HasMinutes, &m.MinutesPending, &m.MinutesUnread); err != nil {
 			return nil, err
 		}
 		m.StartedAt, m.Duration = time.UnixMilli(started), time.Duration(duration)*time.Millisecond
@@ -77,6 +79,83 @@ func (s *Store) Transcript(ctx context.Context, id string) ([]domain.Segment, er
 	}
 	var out []domain.Segment
 	return out, json.Unmarshal([]byte(text.String), &out)
+}
+
+// ErrNotQueued means that a meeting no longer waits for its minutes.
+var ErrNotQueued = errors.New("these minutes were cancelled")
+
+// QueueMinutes asks for the minutes of a transcribed meeting.
+func (s *Store) QueueMinutes(ctx context.Context, id string) error {
+	return s.updateMeeting(ctx, `UPDATE meetings SET minutes_pending = 1 WHERE id = ? AND transcript IS NOT NULL`, id)
+}
+
+// CancelMinutes removes a meeting from the queue. Earlier minutes are kept.
+func (s *Store) CancelMinutes(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE meetings SET minutes_pending = 0 WHERE id = ?`, id)
+	return err
+}
+
+// TranscriptForMinutes returns the transcript of a meeting, or ErrNotQueued.
+func (s *Store) TranscriptForMinutes(ctx context.Context, id string) ([]domain.Segment, error) {
+	var text string
+	err := s.db.QueryRowContext(ctx, `SELECT transcript FROM meetings
+		WHERE id = ? AND minutes_pending AND transcript IS NOT NULL`, id).Scan(&text)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotQueued
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Segment
+	return out, json.Unmarshal([]byte(text), &out)
+}
+
+// SaveMinutes stores new minutes, unread, or returns ErrNotQueued.
+func (s *Store) SaveMinutes(ctx context.Context, id string, m domain.Minutes) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE meetings SET minutes = ?, minutes_pending = 0, minutes_unread = 1
+		WHERE id = ? AND minutes_pending`, string(b), id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(ErrNotQueued, err)
+	}
+	return nil
+}
+
+// EditMinutes replaces the text of minutes.
+func (s *Store) EditMinutes(ctx context.Context, id string, m domain.Minutes) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return s.updateMeeting(ctx, `UPDATE meetings SET minutes = ? WHERE id = ? AND minutes IS NOT NULL`, string(b), id)
+}
+
+// Minutes returns the minutes of a meeting.
+func (s *Store) Minutes(ctx context.Context, id string) (domain.Minutes, error) {
+	var (
+		text string
+		out  domain.Minutes
+	)
+	err := s.db.QueryRowContext(ctx, `SELECT minutes FROM meetings WHERE id = ? AND minutes IS NOT NULL`, id).Scan(&text)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, errors.New("this meeting has no minutes")
+	}
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal([]byte(text), &out)
+}
+
+// MinutesRead records that the user opened the minutes of a meeting.
+func (s *Store) MinutesRead(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE meetings SET minutes_unread = 0 WHERE id = ?`, id)
+	return err
 }
 
 // AudioDeleted records that a meeting has no audio any more.

@@ -15,6 +15,10 @@ const topicColumns = `id, title, notes, horizon, due_date, folder,
 	last_user_activity_at, last_claude_event_at, stale_after_minutes, dormant_until,
 	status, harvested_at, last_notified_key, last_notified_at, created_at, updated_at, greenhouse_id`
 
+// topicSelect is what scanTopic reads.
+const topicSelect = `SELECT ` + topicColumns + `,
+	EXISTS (SELECT 1 FROM meetings m WHERE m.topic_id = topics.id AND m.minutes_unread) FROM topics`
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }
@@ -31,7 +35,7 @@ func scanTopic(r rowScanner) (domain.Topic, error) {
 	err := r.Scan(&t.ID, &t.Title, &t.Notes, &horizon, &dueDate, &folder,
 		&sessionID, &started, &state,
 		&lastActivity, &lastClaude, &staleAfter, &dormantUntil,
-		&status, &harvestedAt, &notifiedKey, &notifiedAt, &createdAt, &updatedAt, &greenhouse)
+		&status, &harvestedAt, &notifiedKey, &notifiedAt, &createdAt, &updatedAt, &greenhouse, &t.MinutesUnread)
 	if err != nil {
 		return t, err
 	}
@@ -93,7 +97,7 @@ func (s *Store) UpdateTopic(ctx context.Context, t domain.Topic) error {
 
 // GetTopic returns a topic by id.
 func (s *Store) GetTopic(ctx context.Context, id string) (domain.Topic, error) {
-	t, err := scanTopic(s.db.QueryRowContext(ctx, `SELECT `+topicColumns+` FROM topics WHERE id = ?`, id))
+	t, err := scanTopic(s.db.QueryRowContext(ctx, topicSelect+` WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, domain.ErrNotFound
 	}
@@ -111,7 +115,7 @@ func (s *Store) ListTopics(ctx context.Context, statuses ...domain.Status) ([]do
 		args[i] = string(st)
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+topicColumns+` FROM topics WHERE status IN (`+placeholders+`) ORDER BY created_at, id`, args...)
+		topicSelect+` WHERE status IN (`+placeholders+`) ORDER BY created_at, id`, args...)
 	if err != nil {
 		return nil, err
 	}

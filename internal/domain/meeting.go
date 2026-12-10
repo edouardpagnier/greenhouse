@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // MeetingMode says what is recorded.
 type MeetingMode string
@@ -38,6 +41,11 @@ type Meeting struct {
 	// HasTranscript, with the engine and language it was made with.
 	HasTranscript    bool
 	Engine, Language string
+	// MinutesPending while Claude writes the minutes, or has yet to.
+	MinutesPending bool
+	HasMinutes     bool
+	// MinutesUnread until the user opens them.
+	MinutesUnread bool
 }
 
 // Speaker tells the tracks of a meeting apart.
@@ -55,4 +63,41 @@ type Segment struct {
 	Speaker Speaker `json:"speaker"`
 	StartMs int64   `json:"startMs"`
 	Text    string  `json:"text"`
+}
+
+// Minutes is what to remember from a meeting.
+type Minutes struct {
+	Summary   string   `json:"summary"`
+	Decisions []string `json:"decisions"`
+	Actions   []Action `json:"actions"`
+}
+
+// Action is something to do after a meeting.
+type Action struct {
+	Task  string `json:"task"`
+	Owner string `json:"owner"`
+	// Due is YYYY-MM-DD, or "".
+	Due string `json:"due"`
+	// Planted once it became a topic.
+	Planted bool `json:"planted"`
+}
+
+// Clean trims every text, and drops empty entries and unusable dates.
+func (m Minutes) Clean() Minutes {
+	out := Minutes{Summary: strings.TrimSpace(m.Summary), Decisions: []string{}, Actions: []Action{}}
+	for _, d := range m.Decisions {
+		if d = strings.TrimSpace(d); d != "" {
+			out.Decisions = append(out.Decisions, d)
+		}
+	}
+	for _, a := range m.Actions {
+		a.Task, a.Owner = strings.TrimSpace(a.Task), strings.TrimSpace(a.Owner)
+		if ValidateDueDate(a.Due) != nil {
+			a.Due = ""
+		}
+		if a.Task != "" {
+			out.Actions = append(out.Actions, a)
+		}
+	}
+	return out
 }

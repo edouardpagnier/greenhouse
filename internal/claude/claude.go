@@ -80,15 +80,9 @@ func (l *Launcher) Command(o Options) (Launch, error) {
 	if !domain.IsID(o.SessionID) {
 		return Launch{}, errors.New("invalid session id")
 	}
-	l.once.Do(l.resolve)
-	path := l.path
-	if l.Binary != nil {
-		if b := l.Binary(); b != "" {
-			path = b
-		}
-	}
-	if path == "" {
-		return Launch{}, ErrNotFound
+	path, err := l.binary()
+	if err != nil {
+		return Launch{}, err
 	}
 	args := []string{}
 	if o.Resume {
@@ -100,6 +94,28 @@ func (l *Launcher) Command(o Options) (Launch, error) {
 		args = append(args, "--settings", o.SettingsPath)
 	}
 	return Launch{Path: path, Args: args, Env: l.environ(o.Env)}, nil
+}
+
+// Background builds a launch that belongs to no topic.
+func (l *Launcher) Background(args []string) (Launch, error) {
+	path, err := l.binary()
+	if err != nil {
+		return Launch{}, err
+	}
+	return Launch{Path: path, Args: args, Env: l.environ(nil)}, nil
+}
+
+func (l *Launcher) binary() (string, error) {
+	l.once.Do(l.resolve)
+	if l.Binary != nil {
+		if b := l.Binary(); b != "" {
+			return b, nil
+		}
+	}
+	if l.path == "" {
+		return "", ErrNotFound
+	}
+	return l.path, nil
 }
 
 // inherited variables that describe the parent terminal or a parent Claude

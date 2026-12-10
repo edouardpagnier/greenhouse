@@ -94,6 +94,9 @@ type Topic struct {
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
+
+	// MinutesUnread is read from the topic's meetings, never saved with it.
+	MinutesUnread bool
 }
 
 // NormalizeTitle trims a title and checks it is usable.
@@ -121,8 +124,8 @@ func (t Topic) IsDormant(now time.Time) bool {
 	return t.DormantUntil != nil && now.Before(*t.DormantUntil)
 }
 
-// HasBud reports whether Claude has something for the user (finished or
-// waiting for an answer).
+// HasBud reports whether Claude has something for the user (finished, waiting
+// for an answer, or minutes to read).
 func (t Topic) HasBud() bool {
-	return t.ClaudeState == ClaudeDoneUnread || t.ClaudeState == ClaudeWaitingInput
+	return t.ClaudeState == ClaudeDoneUnread || t.ClaudeState == ClaudeWaitingInput || t.MinutesUnread
 }
