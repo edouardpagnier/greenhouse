@@ -5,3 +5,6 @@ frontend/dist
 frontend/node_modules
 frontend/bindings
 .DS_Store
+
+# Speech recognition programs, see build/darwin/helpers.sh
+build/.cache/
