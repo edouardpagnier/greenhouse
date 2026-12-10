@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os/user"
+	"strings"
+	"sync"
 
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
@@ -13,8 +16,9 @@ import (
 
 // SettingsView is what the settings screen shows and sends back.
 type SettingsView struct {
-	Reminders        bool `json:"reminders"`
-	DoneAfterMinutes int  `json:"doneAfterMinutes"`
+	Name             string `json:"name"` // "" for the name of the account
+	Reminders        bool   `json:"reminders"`
+	DoneAfterMinutes int    `json:"doneAfterMinutes"`
 	// Wilting delays by horizon, in minutes.
 	WiltToday   int `json:"wiltToday"`
 	WiltWeek    int `json:"wiltWeek"`
@@ -44,11 +48,13 @@ type SettingsStatus struct {
 	ShortcutActive bool `json:"shortcutActive"`
 	// OpenAtLogin is kept by the system, where the user can change it too.
 	OpenAtLogin bool `json:"openAtLogin"`
+	// AccountName is used when the user gave no name.
+	AccountName string `json:"accountName"`
 }
 
 func toSettingsView(p prefs.Prefs) SettingsView {
 	return SettingsView{
-		Reminders: p.Reminders, DoneAfterMinutes: p.DoneAfterMinutes,
+		Name: p.Name, Reminders: p.Reminders, DoneAfterMinutes: p.DoneAfterMinutes,
 		WiltToday:   p.WiltAfterMinutes[domain.HorizonToday],
 		WiltWeek:    p.WiltAfterMinutes[domain.HorizonWeek],
 		WiltMonth:   p.WiltAfterMinutes[domain.HorizonMonth],
@@ -60,7 +66,7 @@ func toSettingsView(p prefs.Prefs) SettingsView {
 
 func (v SettingsView) prefs() prefs.Prefs {
 	return prefs.Prefs{
-		Reminders: v.Reminders, DoneAfterMinutes: v.DoneAfterMinutes,
+		Name: strings.TrimSpace(v.Name), Reminders: v.Reminders, DoneAfterMinutes: v.DoneAfterMinutes,
 		WiltAfterMinutes: map[domain.Horizon]int{
 			domain.HorizonToday: v.WiltToday, domain.HorizonWeek: v.WiltWeek,
 			domain.HorizonMonth: v.WiltMonth, domain.HorizonSomeday: v.WiltSomeday,
@@ -68,6 +74,25 @@ func (v SettingsView) prefs() prefs.Prefs {
 		QuietHours: v.QuietHours, QuietFrom: v.QuietFrom, QuietTo: v.QuietTo,
 		Minutes: v.Minutes, Briefing: v.Briefing, Review: v.Review, Shortcut: v.Shortcut, ClaudeBinary: v.ClaudeBinary,
 	}
+}
+
+// accountName is the name of the user's account on this computer.
+var accountName = sync.OnceValue(func() string {
+	if u, err := user.Current(); err == nil {
+		if name := strings.TrimSpace(u.Name); name != "" {
+			return name
+		}
+		return u.Username
+	}
+	return "The user"
+})
+
+// userName is what minutes call the user.
+func userName(p prefs.Prefs) string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return accountName()
 }
 
 // SettingsService exposes the preferences to the settings screen.
@@ -95,6 +120,7 @@ func (s *SettingsService) Status() SettingsStatus {
 		NotificationsAllowed: s.shell.notifier.allowed(),
 		ShortcutActive:       s.shell.quick.active() != "",
 		OpenAtLogin:          login,
+		AccountName:          accountName(),
 	}
 }
 

@@ -153,6 +153,7 @@ export function minutesText(m: Minutes, startedAt: number, language: string): st
   })
   const parts = [
     `# ${fr ? 'Réunion du' : 'Meeting of'} ${day(new Date(startedAt))}`,
+    m.participants?.length ? `${fr ? 'Participants :' : 'Participants:'} ${m.participants.join(', ')}` : '',
     m.summary,
     m.decisions?.length ? `## ${fr ? 'Décisions' : 'Decisions'}\n\n${m.decisions.map((d) => `- ${d}`).join('\n')}` : '',
     actions.length ? `## Actions\n\n${actions.join('\n')}` : '',

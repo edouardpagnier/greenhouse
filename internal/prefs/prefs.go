@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/plant"
@@ -18,6 +20,8 @@ const Key = "prefs"
 
 // Prefs are the user's preferences.
 type Prefs struct {
+	// Name is what minutes call the user. Empty means the name of their account.
+	Name string `json:"name"`
 	// Reminders turns notifications on.
 	Reminders bool `json:"reminders"`
 	// DoneAfterMinutes is how long Claude's finished work stays unseen
@@ -71,6 +75,9 @@ func Default() Prefs {
 // Validate reports the first value that cannot be used, in words meant for
 // the user.
 func (p Prefs) Validate() error {
+	if !validName(p.Name) {
+		return errors.New("your name must be on one line, in less than 100 characters")
+	}
 	if p.DoneAfterMinutes < 1 || p.DoneAfterMinutes > maxDone {
 		return errors.New("the delay for finished work must be between 1 minute and 7 days")
 	}
@@ -89,6 +96,10 @@ func (p Prefs) Validate() error {
 		return errors.New("the path of claude must be absolute")
 	}
 	return nil
+}
+
+func validName(s string) bool {
+	return utf8.RuneCountInString(s) < 100 && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 var (
@@ -133,6 +144,9 @@ func checkShortcut(s string) error {
 // Sanitized replaces unusable values with their defaults.
 func (p Prefs) Sanitized() Prefs {
 	def := Default()
+	if !validName(p.Name) {
+		p.Name = ""
+	}
 	if p.DoneAfterMinutes < 1 || p.DoneAfterMinutes > maxDone {
 		p.DoneAfterMinutes = def.DoneAfterMinutes
 	}

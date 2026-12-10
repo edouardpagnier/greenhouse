@@ -67,9 +67,11 @@ type Segment struct {
 
 // Minutes is what to remember from a meeting.
 type Minutes struct {
-	Summary   string   `json:"summary"`
-	Decisions []string `json:"decisions"`
-	Actions   []Action `json:"actions"`
+	// Participants are the people who were there, as far as their names are known.
+	Participants []string `json:"participants"`
+	Summary      string   `json:"summary"`
+	Decisions    []string `json:"decisions"`
+	Actions      []Action `json:"actions"`
 }
 
 // Action is something to do after a meeting.
@@ -82,14 +84,19 @@ type Action struct {
 	Planted bool `json:"planted"`
 }
 
-// Clean trims every text, and drops empty entries and unusable dates.
-func (m Minutes) Clean() Minutes {
-	out := Minutes{Summary: strings.TrimSpace(m.Summary), Decisions: []string{}, Actions: []Action{}}
-	for _, d := range m.Decisions {
-		if d = strings.TrimSpace(d); d != "" {
-			out.Decisions = append(out.Decisions, d)
+func texts(list []string) []string {
+	out := []string{}
+	for _, s := range list {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
 		}
 	}
+	return out
+}
+
+// Clean trims every text, and drops empty entries and unusable dates.
+func (m Minutes) Clean() Minutes {
+	out := Minutes{Participants: texts(m.Participants), Summary: strings.TrimSpace(m.Summary), Decisions: texts(m.Decisions), Actions: []Action{}}
 	for _, a := range m.Actions {
 		a.Task, a.Owner = strings.TrimSpace(a.Task), strings.TrimSpace(a.Owner)
 		if ValidateDueDate(a.Due) != nil {

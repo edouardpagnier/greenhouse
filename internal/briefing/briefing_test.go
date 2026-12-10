@@ -35,7 +35,7 @@ func setup(t *testing.T) *fixture {
 	if err := st.CreateTopic(ctx, f.topic); err != nil {
 		t.Fatal(err)
 	}
-	f.Service = &Service{Store: st, Enabled: func(context.Context) bool { return f.on }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	f.Service = &Service{Store: st, Enabled: func(context.Context) bool { return f.on }, Name: func(context.Context) string { return "Robin" }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	return f
 }
 

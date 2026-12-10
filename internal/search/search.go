@@ -126,6 +126,9 @@ func Run(ctx context.Context, st *store.Store, query string) ([]Result, error) {
 
 func minutesTexts(m domain.Minutes) []string {
 	out := append(strings.Split(m.Summary, "\n"), m.Decisions...)
+	if len(m.Participants) > 0 {
+		out = append(out, strings.Join(m.Participants, ", "))
+	}
 	for _, a := range m.Actions {
 		text := a.Task
 		if a.Owner != "" {

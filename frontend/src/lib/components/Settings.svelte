@@ -54,7 +54,7 @@
 
   async function restoreDefaults() {
     try {
-      await save(await SettingsService.Defaults())
+      await save({ ...(await SettingsService.Defaults()), name: settings?.name ?? '' })
     } catch (e) {
       error = String(e)
     }
@@ -115,6 +115,11 @@
     {#key revision}
       <section>
         <h3>General</h3>
+        <label class="row">
+          <span>Your name</span>
+          <input type="text" maxlength="99" value={settings.name} placeholder={status?.accountName} onchange={(e) => save({ name: e.currentTarget.value })} />
+        </label>
+        <p class="hint">What the minutes of meetings call you. Claude gets it with the transcripts and the topics.</p>
         <label class="row">
           <span>Open at login</span>
           <input type="checkbox" checked={status?.openAtLogin ?? false} onchange={(e) => setOpenAtLogin(e.currentTarget.checked)} />

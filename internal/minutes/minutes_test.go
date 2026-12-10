@@ -24,7 +24,7 @@ type fakeWriter struct {
 }
 
 var written = domain.Minutes{
-	Summary: "The budget.", Decisions: []string{"12,000 at most."},
+	Participants: []string{"Robin", "Camille"}, Summary: "The budget.", Decisions: []string{"12,000 at most."},
 	Actions: []domain.Action{{Task: "Send the order", Owner: "Camille", Due: "2026-12-11"}},
 }
 
@@ -156,14 +156,16 @@ func fakeClaude(t *testing.T, answer string) (*Claude, string) {
 		t.Fatal(err)
 	}
 	l := &claude.Launcher{Shell: "/nonexistent", Binary: func() string { return bin }, BaseEnv: []string{"PATH=/usr/bin:/bin"}}
-	return &Claude{Launcher: l, Dir: t.TempDir()}, dir
+	return &Claude{Launcher: l, Dir: t.TempDir(), Name: func(context.Context) string { return "Robin" }}, dir
 }
 
 func TestClaude(t *testing.T) {
 	c, dir := fakeClaude(t, `echo '{"type":"system"}'
-echo '{"type":"result","is_error":false,"structured_output":{"summary":" The budget. ","decisions":["12,000 at most.",""],"actions":[{"task":"Send the order","owner":"Camille","due":"2026-12-11"},{"task":"Call","owner":"","due":"Friday"}]}}'`)
+echo '{"type":"result","is_error":false,"structured_output":{"participants":["Robin"," Camille ",""],"summary":" The budget. ","decisions":["12,000 at most.",""],"actions":[{"task":"Send the order","owner":"Camille","due":"2026-12-11"},{"task":"Call","owner":"","due":"Friday"}]}}'`)
 	m := domain.Meeting{StartedAt: time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local)}
-	got, err := c.Write(context.Background(), m, []domain.Segment{{Speaker: domain.SpeakerOthers, StartMs: 65_000, Text: "Secret words."}})
+	got, err := c.Write(context.Background(), m, []domain.Segment{
+		{Speaker: domain.SpeakerMe, Text: "Hello."}, {Speaker: domain.SpeakerOthers, StartMs: 65_000, Text: "Secret words."},
+	})
 	want := written
 	want.Actions = append([]domain.Action{}, written.Actions...)
 	want.Actions = append(want.Actions, domain.Action{Task: "Call"})
@@ -171,7 +173,8 @@ echo '{"type":"result","is_error":false,"structured_output":{"summary":" The bud
 		t.Errorf("%+v %v", got, err)
 	}
 	read := func(name string) string { b, _ := os.ReadFile(filepath.Join(dir, name)); return string(b) }
-	if in := read("stdin"); !strings.Contains(in, "Thursday 2026-12-10") || !strings.Contains(in, "[1:05] Others: Secret words.") {
+	if in := read("stdin"); !strings.Contains(in, "Thursday 2026-12-10") || !strings.Contains(in, "Recorded by: Robin\n") ||
+		!strings.Contains(in, "[0:00] Robin: Hello.") || !strings.Contains(in, "[1:05] Others: Secret words.") {
 		t.Error(in)
 	}
 	args := read("args")

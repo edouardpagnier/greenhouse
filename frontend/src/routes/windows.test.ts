@@ -62,7 +62,7 @@ const topic: TopicView = {
   size: 'sprout', vigor: 1, wilting: false,
 }
 const defaults: SettingsView = {
-  reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
+  name: '', reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
   quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true, briefing: true, review: true,
 }
 
@@ -575,26 +575,29 @@ it('follows, edits, copies and plants the minutes of a meeting', async () => {
   expect(backend.MinutesService.Write).toHaveBeenCalledWith('m1')
 
   const action = { task: 'Envoyer le bon', owner: 'Camille', due: '2026-12-11', planted: false }
-  backend.MinutesService.Open.mockResolvedValue({ summary: 'Le budget.', decisions: ['12 000 euros.'], actions: [action] })
+  backend.MinutesService.Open.mockResolvedValue({ participants: ['Robin', 'Camille'], summary: 'Le budget.', decisions: ['12 000 euros.'], actions: [action] })
   await tell({ hasMinutes: true, minutesUnread: true })
   expect(find('Minutes')!.className).toContain('unread')
   await click('Minutes')
   expect(find('Start Claude')).toBeDefined()
   await click('Copy all')
   expect(clipboard.SetText).toHaveBeenLastCalledWith(
-    '# Réunion du 10 décembre 2026\n\nLe budget.\n\n## Décisions\n\n- 12 000 euros.\n\n## Actions\n\n- Envoyer le bon (Camille, pour le 11 décembre 2026)\n',
+    '# Réunion du 10 décembre 2026\n\nParticipants : Robin, Camille\n\nLe budget.\n\n## Décisions\n\n- 12 000 euros.\n\n## Actions\n\n- Envoyer le bon (Camille, pour le 11 décembre 2026)\n',
   )
   await click('Plant action 1')
   expect(backend.TopicService.Plant).toHaveBeenLastCalledWith('g1', 'Envoyer le bon', 'week')
   expect(backend.TopicService.Update).toHaveBeenLastCalledWith('new', expect.objectContaining({ dueDate: '2026-12-11' }))
   expect(find('Plant action 1')).toBeUndefined()
   const planted = { ...action, planted: true }
+  const people = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Participants"]')!
+  people.value = 'Robin, Camille,  Sam '
+  people.dispatchEvent(new Event('change', { bubbles: true }))
   await click('Add a decision')
   const area = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Decision 1"]')!
   area.value = ''
   area.dispatchEvent(new Event('change', { bubbles: true }))
   await settle()
-  expect(backend.MinutesService.Save).toHaveBeenLastCalledWith('m1', { summary: 'Le budget.', decisions: [], actions: [planted] })
+  expect(backend.MinutesService.Save).toHaveBeenLastCalledWith('m1', { participants: ['Robin', 'Camille', 'Sam'], summary: 'Le budget.', decisions: [], actions: [planted] })
   backend.MinutesService.Write.mockClear()
   await click('Write again…')
   expect(backend.MinutesService.Write).not.toHaveBeenCalled()

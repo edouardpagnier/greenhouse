@@ -85,7 +85,8 @@ func Run(assets fs.FS) error {
 		shell    *Shell
 		sessions *session.Service
 	)
-	brief := &briefing.Service{Store: st, Enabled: func(ctx context.Context) bool { return g.Prefs(ctx).Briefing }, Log: logger}
+	name := func(ctx context.Context) string { return userName(g.Prefs(ctx)) }
+	brief := &briefing.Service{Store: st, Enabled: func(ctx context.Context) bool { return g.Prefs(ctx).Briefing }, Name: name, Log: logger}
 	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput) {
 		sessions.HookEvent(ctx, topicID, in)
 	}, brief, logger)
@@ -145,7 +146,7 @@ func Run(assets fs.FS) error {
 		}
 	}
 
-	writer := minutes.New(st, &minutes.Claude{Launcher: launcher, Dir: p.RunDir()}, logger)
+	writer := minutes.New(st, &minutes.Claude{Launcher: launcher, Dir: p.RunDir(), Name: name}, logger)
 	writer.Changed = func() {
 		if shell != nil {
 			shell.app.Event.Emit(EventMinutes, MinutesState(writer.State()))

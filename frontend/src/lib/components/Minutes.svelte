@@ -8,6 +8,7 @@
 
   let { meeting, topic, onclose }: { meeting: MeetingInfo; topic: TopicView; onclose: () => void } = $props()
 
+  let participants = $state<string[]>([])
   let summary = $state('')
   let decisions = $state<string[]>([])
   let actions = $state<Action[]>([])
@@ -20,6 +21,7 @@
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
   const current = (): Minutes => ({
+    participants: [...participants],
     summary,
     decisions: decisions.filter((d) => d.trim()),
     actions: actions.filter((a) => a.task.trim()).map((a) => ({ ...a })),
@@ -28,6 +30,7 @@
   onMount(async () => {
     try {
       const m = await MinutesService.Open(meeting.id)
+      participants = m.participants ?? []
       summary = m.summary
       decisions = m.decisions ?? []
       actions = m.actions ?? []
@@ -44,6 +47,10 @@
       .then(() => MinutesService.Save(meeting.id, next))
       .then(() => (error = ''))
       .catch((e) => (error = `Not saved: ${message(e)}`))
+  }
+  function editParticipants(text: string) {
+    participants = text.split(/[,;\n]/).map((p) => p.trim()).filter(Boolean)
+    save()
   }
   function editDecision(i: number, text: string) {
     decisions = text.trim() ? decisions.with(i, text) : decisions.toSpliced(i, 1)
@@ -114,6 +121,10 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loaded}
     <div class="text">
+      <h3>Participants</h3>
+      <textarea rows="1" use:grow={participants.join(', ')} aria-label="Participants" placeholder="Names, separated by commas" value={participants.join(', ')}
+        onchange={(e) => editParticipants(e.currentTarget.value)}></textarea>
+
       <h3>Summary</h3>
       <textarea rows="1" use:grow={summary} aria-label="Summary" value={summary}
         onchange={(e) => ((summary = e.currentTarget.value), save())}></textarea>

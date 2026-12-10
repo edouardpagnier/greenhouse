@@ -10,7 +10,7 @@ import (
 
 func TestSettingsViewKeepsEveryPreference(t *testing.T) {
 	p := prefs.Prefs{
-		Reminders: true, DoneAfterMinutes: 1,
+		Name: "Robin", Reminders: true, DoneAfterMinutes: 1,
 		WiltAfterMinutes: map[domain.Horizon]int{
 			domain.HorizonToday: 2, domain.HorizonWeek: 3, domain.HorizonMonth: 4, domain.HorizonSomeday: 5,
 		},
