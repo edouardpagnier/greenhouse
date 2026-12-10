@@ -399,6 +399,11 @@ func TestPrefs(t *testing.T) {
 	if err := g.SavePrefs(ctx, p); err == nil {
 		t.Fatal("invalid preferences saved")
 	}
+	// Unreadable ones do not turn on what sends something.
+	g.store.SetSetting(ctx, "prefs", "damaged")
+	if got := g.Prefs(ctx); got.Minutes || got.Briefing || !got.Reminders {
+		t.Fatalf("%+v", got)
+	}
 	// Preferences saved by an older version lack the newer ones.
 	g.store.SetSetting(ctx, "prefs", map[string]any{"doneAfterMinutes": 25})
 	if got := g.Prefs(ctx); got.DoneAfterMinutes != 25 || !got.Reminders || got.Shortcut == "" {

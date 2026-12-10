@@ -408,6 +408,16 @@ func TestClean(t *testing.T) {
 	}
 }
 
+func TestUnreadableChoiceDeletesNothing(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	s.Store.SaveTranscript(ctx, m.ID, Whisper, French, []domain.Segment{})
+	s.Store.SetSetting(ctx, choiceKey, "damaged")
+	if err := s.Clean(ctx); err != nil || !s.get(t, m.ID).HasAudio {
+		t.Error("audio deleted", err)
+	}
+}
+
 func TestKeepAudioUntilTurnedOff(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()

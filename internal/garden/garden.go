@@ -470,7 +470,7 @@ func (g *Garden) Prefs(ctx context.Context) prefs.Prefs {
 	p := prefs.Default() // values absent from the stored JSON keep these
 	if _, err := g.store.GetSetting(ctx, prefs.Key, &p); err != nil {
 		g.log.Warn("read preferences", "err", err)
-		return prefs.Default()
+		return prefs.Unreadable()
 	}
 	return p.Sanitized()
 }

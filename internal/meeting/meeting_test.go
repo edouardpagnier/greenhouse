@@ -300,6 +300,20 @@ func TestRecordWithoutATopic(t *testing.T) {
 	}
 }
 
+func TestRecoverKeepsATranscribedMeeting(t *testing.T) {
+	r, a := newRecorder(t)
+	ctx := context.Background()
+	tp, _ := r.Garden.Plant(ctx, "Project", "")
+	// Its end was not saved, then its audio was deleted once transcribed.
+	m := domain.Meeting{ID: domain.NewID(), TopicID: tp.ID, Mode: domain.MeetingRoom, Status: domain.MeetingRecording, StartedAt: time.Now()}
+	if err := errors.Join(r.Store.SaveMeeting(ctx, m), r.Store.SaveTranscript(ctx, m.ID, "whisper", "fr", []domain.Segment{{Text: "Hello."}}), r.Recover(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	if ms, _ := r.List(ctx, ""); len(ms) != 1 || ms[0].Status != domain.MeetingRecorded || !ms[0].HasTranscript || len(a.recorded) != 0 {
+		t.Fatalf("%+v %v", ms, a.recorded)
+	}
+}
+
 func TestRecoverAfterACrash(t *testing.T) {
 	r, a := newRecorder(t)
 	ctx := context.Background()

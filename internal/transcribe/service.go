@@ -108,6 +108,7 @@ func (s *Service) Choice(ctx context.Context) Choice {
 	c := Choice{}
 	if _, err := s.Store.GetSetting(ctx, choiceKey, &c); err != nil {
 		s.Log.Warn("read transcription choice", "err", err)
+		c = Choice{KeepAudio: true} // never delete what the user may want to keep
 	}
 	if c.Engines == nil {
 		c.Engines = map[string]string{}

@@ -404,7 +404,7 @@ func (r *Recorder) Recover(ctx context.Context) error {
 		if failed {
 			continue // keep everything, try again next time
 		}
-		if m.Duration == 0 {
+		if m.Duration == 0 && !m.HasTranscript {
 			err = r.remove(ctx, m)
 		} else {
 			m.Status = domain.MeetingRecorded
@@ -413,7 +413,7 @@ func (r *Recorder) Recover(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if m.Duration > 0 {
+		if m.Duration > 0 && !m.HasTranscript {
 			r.Recorded(m, "")
 		}
 		r.Log.Info("meeting recovered after a crash", "duration", m.Duration.Round(time.Second))

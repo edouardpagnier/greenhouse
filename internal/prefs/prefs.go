@@ -75,6 +75,14 @@ func Default() Prefs {
 	return p
 }
 
+// Unreadable is used when the user's preferences cannot be read: nothing that
+// they may have turned off is sent to Anthropic.
+func Unreadable() Prefs {
+	p := Default()
+	p.Minutes, p.Briefing = false, false
+	return p
+}
+
 // Validate reports the first value that cannot be used, in words meant for
 // the user.
 func (p Prefs) Validate() error {
