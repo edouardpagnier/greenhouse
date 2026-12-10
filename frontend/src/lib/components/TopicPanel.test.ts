@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { TopicView } from '../api'
 
 const { service } = vi.hoisted(() => ({
-  service: { Update: vi.fn(async () => {}), Snooze: vi.fn(async () => {}), Harvest: vi.fn(async () => {}) },
+  service: { Update: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
+    DoneForToday: vi.fn(async () => ({ next: '2026-12-14', horizon: 'week' })), SuggestFirst: vi.fn(async () => '2026-12-15'),
+  },
 }))
 vi.mock('../api', () => ({ TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
@@ -20,8 +22,8 @@ import Harness from './TopicPanel.harness.svelte'
 
 const topic = (p: Partial<TopicView>): TopicView => ({
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
-  hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
-  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false, dormant: false,
+  hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
+  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false,
   size: 'sprout', vigor: 1, wilting: false, ...p,
 })
 
@@ -60,28 +62,81 @@ it('opens on a topic, with its Claude session', () => {
   expect(button('Harvest')).toBeDefined()
 })
 
+const settle = async () => {
+  await new Promise((r) => setTimeout(r))
+  flushSync()
+}
+const next = () => document.querySelector<HTMLSelectElement>('select[aria-label="Next"]')!
+const choose = (value: string) => {
+  next().value = value
+  next().dispatchEvent(new Event('change', { bubbles: true }))
+  flushSync()
+}
+
 it('switches to another topic', () => {
   panel = open(topic({}))
-  click('Pick a date…')
+  choose('pick')
+  expect(next()).toBeNull()
   panel.show(topic({ id: 'b', title: 'Taxes', hasSession: true }))
   flushSync()
   expect(title()).toBe('Taxes')
   expect(button('Resume Claude session')).toBeDefined()
-  expect(button('Pick a date…')).toBeDefined() // the date being picked was for the other topic
+  expect(next().value).toBe('today') // the day being picked was for the other topic
 })
 
-it('snoozes until a chosen date', () => {
+it('plans the next time', () => {
+  panel = open(topic({ next: '2100-01-04', horizon: 'someday' }))
+  expect(next().selectedOptions[0].textContent).toBe('Mon 4 Jan')
+  choose('week')
+  expect(service.PlanNext).toHaveBeenLastCalledWith('a', 'week')
+  choose('pick')
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Next day"]')!
+  expect(input.value).toBe('2100-01-04')
+  input.value = '2100-02-01'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  flushSync()
+  click('Set')
+  expect(service.PlanNext).toHaveBeenLastCalledWith('a', '2100-02-01')
+})
+
+it('is done for today, and changes its mind', async () => {
   panel = open(topic({}))
-  click('Pick a date…')
-  const input = document.querySelector<HTMLInputElement>('input[aria-label="Snooze until"]')!
-  expect(input.value).toMatch(/T09:00$/)
-  const pick = (value: string) => {
-    input.value = value
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    click('Snooze')
+  click('Done for today')
+  await settle()
+  panel.show(topic({ next: '2026-12-14', horizon: 'week' }))
+  flushSync()
+  expect(document.body.textContent).toContain('Next: Mon 14 Dec')
+  click('Undo')
+  expect(service.PlanNext).toHaveBeenLastCalledWith('a', 'today')
+  await settle()
+  panel.show(topic({}))
+  flushSync()
+  expect(button('Done for today')).toBeDefined()
+})
+
+it('leaves alone what is not for today', () => {
+  panel = open(topic({ horizon: 'week' }))
+  expect(button('Done for today')).toBeUndefined()
+  panel.show(topic({ next: '2100-01-04', horizon: 'someday' }))
+  flushSync()
+  expect(button('Done for today')).toBeUndefined()
+})
+
+it('proposes a day to start when a due date is set', async () => {
+  const due = async () => {
+    const input = document.querySelector<HTMLInputElement>('input[type="date"]')!
+    input.value = '2027-01-10'
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+    await settle()
   }
-  pick('2020-01-01T09:00')
-  expect(service.Snooze).not.toHaveBeenCalled()
-  pick('2100-01-01T09:00')
-  expect(service.Snooze).toHaveBeenCalledWith('a', new Date(2100, 0, 1, 9).getTime())
+  panel = open(topic({ horizon: 'today' }))
+  await due()
+  expect(service.Update).toHaveBeenLastCalledWith('a', { dueDate: '2027-01-10' })
+  expect(service.SuggestFirst).not.toHaveBeenCalled() // already planned
+  panel.show(topic({ id: 'b', horizon: 'month' }))
+  flushSync()
+  await due()
+  click('Start on Tue 15 Dec')
+  expect(service.PlanNext).toHaveBeenLastCalledWith('b', '2026-12-15')
 })

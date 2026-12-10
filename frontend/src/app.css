@@ -16,7 +16,6 @@
   --sun: #c99a3b;
   --sun-soft: #f6ead0;
   --frost: #6f8fae;
-  --frost-soft: #e1eaf3;
   --focus: #4f8a4b66;
   --plant-lift: 0%;
   --wood: #9a8468;
@@ -46,7 +45,6 @@
     --sun: #e0b65e;
     --sun-soft: #3d3423;
     --frost: #9db7d1;
-    --frost-soft: #2a3440;
     --focus: #8cc47f66;
     --plant-lift: 10%;
     --wood: #a08b70;
@@ -127,7 +125,6 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .chip.bud { background: var(--bud-soft); color: var(--bud); }
 .chip.sun { background: var(--sun-soft); color: var(--sun); }
-.chip.frost { background: var(--frost-soft); color: var(--frost); }
 .chip.leaf { background: var(--leaf-soft); color: var(--leaf); }
 
 /* Colour of a greenhouse. */

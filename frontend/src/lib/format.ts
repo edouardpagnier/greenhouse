@@ -52,18 +52,11 @@ export function dayOf(ms: number): string {
   return ms ? shortDate(localDay(new Date(ms))) : ''
 }
 
-/** When a snooze ends: weekday and time, or the date beyond a week. */
-export function snoozeLabel(ms: number, now = Date.now()): string {
-  const day: Intl.DateTimeFormatOptions =
-    ms - now < 6 * 86_400_000 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }
-  return new Date(ms).toLocaleString(LOCALE, { ...day, hour: '2-digit', minute: '2-digit' })
-}
-
-/** Value of a datetime-local field for a Unix-ms timestamp. */
-export function toDateTimeInput(ms: number): string {
-  const d = new Date(ms)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${localDay(d)}T${p(d.getHours())}:${p(d.getMinutes())}`
+/** Weekday and date of a day: Mon 14 Dec. */
+export function dayLabel(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  return `${date.toLocaleDateString(LOCALE, { weekday: 'short' })} ${shortDate(day)}`
 }
 
 /** Human "time ago" for a Unix-ms timestamp. */
@@ -105,7 +98,8 @@ export function urgency(t: TopicView, today = localDay()): number {
 }
 
 export function byUrgency(a: TopicView, b: TopicView): number {
-  return urgency(a) - urgency(b) || a.createdAt - b.createdAt
+  // Days to come first, in order, then no day.
+  return urgency(a) - urgency(b) || (a.next || '9999').localeCompare(b.next || '9999') || a.createdAt - b.createdAt
 }
 
 /** Groups topics by horizon, in horizon order, skipping empty groups. */
@@ -113,14 +107,6 @@ export function groupByHorizon(ts: TopicView[], sort: (a: TopicView, b: TopicVie
   return HORIZONS.map((h) => ({ ...h, topics: ts.filter((t) => t.horizon === h.id).sort(sort) })).filter(
     (g) => g.topics.length > 0,
   )
-}
-
-/** Next day at 9:00 local time, as Unix ms. */
-export function tomorrowMorning(now = new Date()): number {
-  const d = new Date(now)
-  d.setDate(d.getDate() + 1)
-  d.setHours(9, 0, 0, 0)
-  return d.getTime()
 }
 
 /** Length of a recording: 1:05, or 1:02:03. */

@@ -1,5 +1,5 @@
 import { ReviewService, TopicService, type ReviewItem, type TopicView } from './api'
-import { localDay, tomorrowMorning } from './format'
+import { localDay } from './format'
 
 export type Choice = 'today' | 'tomorrow' | 'week' | 'month' | 'someday' | 'harvest'
 
@@ -32,9 +32,8 @@ class Review {
   async decide(t: TopicView, choice: Choice) {
     await this.#run(async () => {
       if (choice === 'harvest') await TopicService.Harvest(t.id)
-      else if (choice === 'tomorrow') await TopicService.Snooze(t.id, tomorrowMorning())
-      else await TopicService.Update(t.id, { horizon: choice }) // this tends it too
-      this.#before[t.id] = t.horizon
+      else await TopicService.PlanNext(t.id, choice)
+      this.#before[t.id] = t.next || t.horizon
       this.decided[t.id] = choice
     })
   }
@@ -43,8 +42,7 @@ class Review {
     await this.#run(async () => {
       const choice = this.decided[t.id]
       if (choice === 'harvest') await TopicService.Replant(t.id)
-      else if (choice === 'tomorrow') await TopicService.Snooze(t.id, 0)
-      else await TopicService.Update(t.id, { horizon: this.#before[t.id] })
+      else await TopicService.PlanNext(t.id, this.#before[t.id])
       delete this.decided[t.id]
     })
   }

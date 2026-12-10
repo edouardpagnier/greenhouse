@@ -10,7 +10,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
   backend: {
     TopicService: {
       Active: vi.fn(), Herbarium: vi.fn(async (): Promise<TopicView[]> => []), Tend: vi.fn(async () => {}),
-      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), Snooze: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
+      Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
     },
     AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
     GreenhouseService: {
@@ -56,8 +56,8 @@ import { topics } from '../lib/topics.svelte'
 
 const topic: TopicView = {
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none',
-  hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
-  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false, dormant: false,
+  hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
+  greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false,
   size: 'sprout', vigor: 1, wilting: false,
 }
 const defaults: SettingsView = {
@@ -659,9 +659,9 @@ it('starts the day with a review, unless the user is busy', async () => {
 
   await click('Later…')
   await click('This month')
-  expect(backend.TopicService.Update).toHaveBeenLastCalledWith('b', { horizon: 'month' })
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('b', 'month')
   await click('Undo')
-  expect(backend.TopicService.Update).toHaveBeenLastCalledWith('b', { horizon: 'week' })
+  expect(backend.TopicService.PlanNext).toHaveBeenLastCalledWith('b', 'week')
   await click('Harvest')
   expect(backend.TopicService.Harvest).toHaveBeenCalledWith('b')
   await click('Fix the DNS') // have a look, and come back

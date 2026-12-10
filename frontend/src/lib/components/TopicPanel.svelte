@@ -1,9 +1,10 @@
 <!-- Right-hand panel of the main window: one topic, editable. -->
 <script lang="ts">
   import { MeetingService, TopicService, type MeetingInfo, type SearchHit, type TopicPatch, type TopicView } from '../api'
-  import { ago, claudeStateLabel, dayOf, dueLabel, HORIZONS, snoozeLabel, toDateTimeInput, tomorrowMorning } from '../format'
+  import { ago, claudeStateLabel, dayLabel, dayOf, dueLabel, horizonLabel } from '../format'
   import Meetings from './Meetings.svelte'
   import Minutes from './Minutes.svelte'
+  import NextField from './NextField.svelte'
   import Plant from './Plant.svelte'
   import Transcript from './Transcript.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
@@ -18,9 +19,9 @@
   let showNotes = $state(true)
   let title = $state('')
   let notes = $state('')
-  let pickingSnooze = $state(false)
+  let done = $state<{ next: string; before: string }>()
+  let suggestion = $state('')
   let shown = $state<{ meeting: MeetingInfo; view: 'transcript' | 'minutes'; segment?: number }>()
-  let snoozeDate = $state('')
   let editingId = ''
   let notesTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -34,7 +35,8 @@
       notes = topic.notes
       showNotes = topic.notes.trim() !== ''
       error = ''
-      pickingSnooze = false
+      done = undefined
+      suggestion = ''
       shown = undefined
     }
   })
@@ -121,28 +123,43 @@
     }
   }
 
-  async function snooze(until: number) {
+  async function plan(next: string) {
+    const id = topic.id
     try {
-      await TopicService.Snooze(topic.id, until)
+      await TopicService.PlanNext(id, next)
+      if (id !== topic.id) return
+      error = suggestion = ''
+      done = undefined
     } catch (e) {
       error = String(e)
     }
   }
 
-  function pickSnooze() {
-    snoozeDate = toDateTimeInput(tomorrowMorning())
-    pickingSnooze = true
+  async function doneForToday() {
+    const id = topic.id
+    const before = topic.next || topic.horizon
+    try {
+      const t = await TopicService.DoneForToday(id)
+      if (id !== topic.id) return
+      error = suggestion = ''
+      done = { next: t.next || t.horizon, before }
+    } catch (e) {
+      error = String(e)
+    }
   }
 
-  async function snoozeUntilDate() {
-    const until = new Date(snoozeDate).getTime() // local time
-    if (!(until > Date.now())) {
-      error = 'Choose a time in the future.'
-      return
+  /** A due date does not say when to start: propose a day, unless there is one. */
+  async function setDueDate(dueDate: string) {
+    const id = topic.id
+    const open = !topic.next && topic.horizon !== 'today'
+    suggestion = ''
+    if (!(await save({ dueDate })) || !dueDate || !open) return
+    try {
+      const day = await TopicService.SuggestFirst(id)
+      if (id === topic.id) suggestion = day
+    } catch (e) {
+      error = String(e)
     }
-    error = ''
-    pickingSnooze = false
-    await snooze(until)
   }
 
   async function harvest() {
@@ -152,12 +169,6 @@
       error = String(e)
     }
   }
-
-  const snoozeOptions = [
-    { label: '30 min', at: () => Date.now() + 30 * 60_000 },
-    { label: '1 hour', at: () => Date.now() + 60 * 60_000 },
-    { label: 'Tomorrow morning', at: () => tomorrowMorning() },
-  ]
 </script>
 
 <article>
@@ -179,9 +190,6 @@
           <span class="chip" class:bud={['done_unread', 'waiting_input'].includes(topic.claudeState)}>{claudeStateLabel(topic.claudeState)}</span>
         {/if}
         {#if topic.minutesReady}<span class="chip bud">minutes ready</span>{/if}
-        {#if topic.dormant}
-          <span class="chip frost">snoozed until {snoozeLabel(topic.dormantUntil)}</span>
-        {/if}
         {#if topic.dueDate}<span class="chip">{dueLabel(topic.dueDate)}</span>{/if}
         <span class="faint">planted {dayOf(topic.createdAt)} · tended {ago(topic.lastUserActivityAt)}</span>
       </div>
@@ -196,16 +204,17 @@
           {#each topics.greenhouses as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
         </select>
       </label>
-      <label>
-        <span>Horizon</span>
-        <select value={topic.horizon} onchange={(e) => save({ horizon: e.currentTarget.value })}>
-          {#each HORIZONS as h (h.id)}<option value={h.id}>{h.label}</option>{/each}
-        </select>
-      </label>
+      <div class="when">
+        <span>Next</span>
+        {#key topic.id}<NextField {topic} onplan={plan} />{/key}
+      </div>
       <label>
         <span>Due</span>
-        <input type="date" value={topic.dueDate} onchange={(e) => save({ dueDate: e.currentTarget.value })} />
+        <input type="date" value={topic.dueDate} onchange={(e) => setDueDate(e.currentTarget.value)} />
       </label>
+      {#if suggestion}
+        <button onclick={() => plan(suggestion)}>Start on {dayLabel(suggestion)}</button>
+      {/if}
       <div class="folder">
         <span>Folder</span>
         {#if topic.folder}
@@ -257,19 +266,13 @@
 
   {#if topic.status === 'active'}
     <footer>
-      <div class="snooze">
-        <span class="muted">Let it rest:</span>
-        {#each snoozeOptions as o (o.label)}
-          <button onclick={() => snooze(o.at())}>{o.label}</button>
-        {/each}
-        {#if pickingSnooze}
-          <input type="datetime-local" bind:value={snoozeDate} aria-label="Snooze until" />
-          <button onclick={snoozeUntilDate}>Snooze</button>
-          <button class="ghost" onclick={() => (pickingSnooze = false)}>Cancel</button>
-        {:else}
-          <button onclick={pickSnooze}>Pick a date…</button>
+      <div class="next">
+        {#if done && done.next === (topic.next || topic.horizon)}
+          <span role="status">Next: {topic.next ? dayLabel(topic.next) : horizonLabel(topic.horizon)}</span>
+          <button class="ghost" onclick={() => done && plan(done.before)}>Undo</button>
+        {:else if topic.horizon === 'today'}
+          <button onclick={doneForToday} title="Leave it until the next time, which Greenhouse proposes">Done for today</button>
         {/if}
-        {#if topic.dormant}<button class="ghost" onclick={() => snooze(0)}>Wake up</button>{/if}
       </div>
       <button class="primary" onclick={harvest}>Harvest</button>
     </footer>
@@ -299,13 +302,13 @@
   .title:hover, .title:focus { border-color: var(--line); background: var(--bg-elev); }
   .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
   .fields { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
-  .fields label, .folder { display: flex; align-items: center; gap: 6px; }
+  .fields label, .when, .folder { display: flex; align-items: center; gap: 6px; }
   .fields span:first-child { color: var(--text-soft); }
   .folder code { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
   .hint { margin: -6px 0 0; font-size: 11px; }
   .notes textarea { width: 100%; min-height: 70px; max-height: 30vh; resize: vertical; margin-top: 4px; font-family: var(--font); }
   .toggle { padding-left: 0; color: var(--text-soft); }
   footer { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .snooze { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .next { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .error { margin: 0; color: var(--sun); }
 </style>

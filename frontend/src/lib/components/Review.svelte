@@ -28,7 +28,7 @@
     ...HORIZONS.filter((h) => h.id !== 'today').map((h) => ({ id: h.id as Choice, label: h.label })),
   ]
   const DECIDED: Record<Choice, string> = {
-    today: 'Today', tomorrow: 'Rests until tomorrow', week: 'This week', month: 'This month', someday: 'Someday', harvest: 'Harvested',
+    today: 'Today', tomorrow: 'Tomorrow', week: 'This week', month: 'This month', someday: 'Someday', harvest: 'Harvested',
   }
 
   function why(reason: string, t: TopicView): string {
@@ -36,8 +36,7 @@
       case 'waiting': return 'Claude is waiting for you'
       case 'finished': return 'Claude has finished'
       case 'minutes': return 'minutes to read'
-      case 'awake': return 'its rest is over'
-      case 'planned': return 'was planned for today'
+      case 'planned': return t.late ? 'left from an earlier day' : 'planned for today'
       case 'wilting': return `left aside, tended ${ago(t.lastUserActivityAt)}`
       default: return dueLabel(t.dueDate)
     }

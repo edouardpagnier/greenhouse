@@ -12,14 +12,14 @@
     height,
     pot = false,
   }: {
-    topic: Pick<TopicView, 'id' | 'size' | 'vigor' | 'bud' | 'dormant'>
+    topic: Pick<TopicView, 'id' | 'size' | 'vigor' | 'bud'>
     height: number
     pot?: boolean
   } = $props()
 
   const POT = 30
   let size = $derived(topic.size as Size)
-  let shape = $derived(plantShape(topic.id, size, topic.vigor, topic.dormant))
+  let shape = $derived(plantShape(topic.id, size, topic.vigor))
   let frame = $derived(
     pot
       ? { x: -BOX.half, y: -BOX.height, w: 2 * BOX.half, h: BOX.height + POT }

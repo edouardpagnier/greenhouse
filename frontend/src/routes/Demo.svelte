@@ -13,7 +13,6 @@
   const VIGORS = [1, 0.8, 0.65, 0.5, 0.35, 0.25, 0.15]
   let seed = $state(1)
   let bud = $state(false)
-  let dormant = $state(false)
 
   const titles = ['Write the RFC', 'Call the bank', 'Fix the DNS', 'Plan the trip to Lisbon with everyone', 'Taxes', 'Garden shed', 'Learn Rust', 'Photo album']
   let topics = $derived(
@@ -23,8 +22,8 @@
         id: `demo-${seed}-${i}`, title: titles[i % titles.length], notes: '', folder: '',
         horizon: ['today', 'week', 'month', 'someday'][i >> 2], dueDate: i === 6 ? '2020-01-01' : '',
         claudeState: state, hasSession: false, bud: state === 'waiting_input' || state === 'done_unread',
-        size: SIZES[(i * 3 + 1) % 5], vigor: i === 5 ? 1 : VIGORS[(i * 2) % 7], wilting: false, minutesReady: false, dormant: i === 5,
-        lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, dormantUntil: 0,
+        size: SIZES[(i * 3 + 1) % 5], vigor: i === 5 ? 1 : VIGORS[(i * 2) % 7], wilting: false, minutesReady: false, next: i === 5 ? '2100-01-04' : '', late: false,
+        lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0,
         greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: i, updatedAt: 0,
       }
     }),
@@ -35,7 +34,6 @@
   <p class="controls">
     <button onclick={() => seed++}>Other seeds</button>
     <label><input type="checkbox" bind:checked={bud} /> Bud</label>
-    <label><input type="checkbox" bind:checked={dormant} /> Snoozed</label>
   </p>
   <table>
     <thead>
@@ -46,7 +44,7 @@
         <tr>
           <th>{size}</th>
           {#each VIGORS as vigor (vigor)}
-            {@const topic = { id: `${seed}-${i}`, size, vigor, bud, dormant }}
+            {@const topic = { id: `${seed}-${i}`, size, vigor, bud }}
             <td><div><Plant {topic} height={130} pot /><Plant {topic} height={28} /></div></td>
           {/each}
         </tr>

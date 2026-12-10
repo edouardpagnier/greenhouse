@@ -71,9 +71,8 @@ export function droop(vigor: number): number {
   return t * t * (3 - 2 * t)
 }
 
-/** Pale and yellowish when neglected, cool when dormant; never brown or red. */
-export function leafColor(hueShift: number, vigor: number, dormant: boolean): LeafColor {
-  if (dormant) return { h: 205 + hueShift / 3, s: 22, l: 56, lift: 0 }
+/** Pale and yellowish when neglected; never brown or red. */
+export function leafColor(hueShift: number, vigor: number): LeafColor {
   const p = paleness(vigor)
   return { h: mix(116 + hueShift, 68 + hueShift / 3, p), s: mix(34, 26, p), l: mix(41, 62, p), lift: mix(1, -1, p) }
 }
@@ -157,7 +156,7 @@ const HABITS: Record<Size, Habit> = {
 
 // ---- Plant ----------------------------------------------------------------
 
-export function plantShape(seed: string, size: Size, vigor: number, dormant = false): PlantShape {
+export function plantShape(seed: string, size: Size, vigor: number): PlantShape {
   const rnd = random(seed)
   const around = (spread: number) => (rnd() * 2 - 1) * spread
   const habit = HABITS[size]
@@ -170,7 +169,7 @@ export function plantShape(seed: string, size: Size, vigor: number, dormant = fa
   const down = droop(vigor)
 
   const out: PlantShape = {
-    stems: [], leaves: [], fallen: [], bud: { x: 0, y: 0, angle: 0 }, color: leafColor(hueShift, vigor, dormant),
+    stems: [], leaves: [], fallen: [], bud: { x: 0, y: 0, angle: 0 }, color: leafColor(hueShift, vigor),
   }
 
   let trunk: ReturnType<typeof grow> | undefined

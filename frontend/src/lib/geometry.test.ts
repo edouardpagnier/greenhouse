@@ -54,12 +54,12 @@ describe('vigor', () => {
     expect(droop(1)).toBe(0)
     expect(droop(0.85)).toBe(0)
     expect(droop(MIN_VIGOR)).toBe(1)
-    expect(leafColor(0, 0.85, false).l).toBeGreaterThan(leafColor(0, 1, false).l)
+    expect(leafColor(0, 0.85).l).toBeGreaterThan(leafColor(0, 1).l)
   })
 
   it('never turns brown or red', () => {
     for (const shift of [-24, 0, 24]) for (const v of vigors) {
-      const { h } = leafColor(shift, v, false)
+      const { h } = leafColor(shift, v)
       expect(h).toBeGreaterThanOrEqual(55)
       expect(h).toBeLessThanOrEqual(150)
     }
