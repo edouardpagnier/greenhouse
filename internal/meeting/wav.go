@@ -114,3 +114,33 @@ func repairWAV(path string) (time.Duration, error) {
 	w := &wavFile{f: f, samples: max(0, info.Size()-wavHeader) / 2}
 	return samplesDuration(w.samples), w.close()
 }
+
+// ReadWAV returns the samples of a recording.
+func ReadWAV(path string) ([]int16, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < wavHeader {
+		return nil, nil
+	}
+	b = b[wavHeader:]
+	out := make([]int16, len(b)/2)
+	for i := range out {
+		out[i] = int16(binary.LittleEndian.Uint16(b[2*i:]))
+	}
+	return out, nil
+}
+
+// WriteWAV creates a recording, readable by the user only.
+func WriteWAV(path string, samples []int16) error {
+	w, err := createWAV(path)
+	if err != nil {
+		return err
+	}
+	if err := w.write(samples); err != nil {
+		w.f.Close()
+		return err
+	}
+	return w.close()
+}
