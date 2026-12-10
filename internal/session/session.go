@@ -105,6 +105,30 @@ func New(cfg Config) *Service {
 func (s *Service) Open(ctx context.Context, topicID string, cols, rows uint16) (term.Snapshot, error) {
 	s.openMu.Lock()
 	defer s.openMu.Unlock()
+	return s.open(ctx, topicID, cols, rows)
+}
+
+// OpenNew starts a new conversation. The topic lets go of the previous one,
+// which must have ended. Claude Code keeps it in its own history.
+func (s *Service) OpenNew(ctx context.Context, topicID string, cols, rows uint16) (term.Snapshot, error) {
+	s.openMu.Lock()
+	defer s.openMu.Unlock()
+	if s.cfg.Terminals.Running(topicID) {
+		return term.Snapshot{}, errors.New("end the session first")
+	}
+	// Nothing is lost when Claude Code cannot be started at all.
+	if _, err := s.cfg.Launcher.Command(claude.Options{SessionID: domain.NewID()}); err != nil {
+		return term.Snapshot{}, err
+	}
+	if _, err := s.cfg.Garden.RenewSession(ctx, topicID); err != nil {
+		return term.Snapshot{}, err
+	}
+	s.Forget(topicID)
+	return s.open(ctx, topicID, cols, rows)
+}
+
+// open does the work of Open. s.openMu must be held.
+func (s *Service) open(ctx context.Context, topicID string, cols, rows uint16) (term.Snapshot, error) {
 	if s.cfg.Terminals.Running(topicID) {
 		return s.cfg.Terminals.Snapshot(topicID), nil
 	}

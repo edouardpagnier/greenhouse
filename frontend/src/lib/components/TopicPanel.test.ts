@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
-const { service } = vi.hoisted(() => ({
+const { service, startNew } = vi.hoisted(() => ({
+  startNew: vi.fn(),
   service: { Update: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
     DoneForToday: vi.fn(async () => ({ next: '2026-12-14', horizon: 'week' })), SuggestFirst: vi.fn(async () => '2026-12-15'),
   },
@@ -14,7 +15,7 @@ vi.mock('../api', () => ({ TopicService: service, MeetingService: { List: async 
 vi.mock('../terminals.svelte', () => {
   const terminal = {
     running: false, started: false, exitCode: 0, busy: false, error: '', element: document.createElement('div'),
-    mount() {}, fit() {}, focus() {}, sync: async () => {}, start: vi.fn(), stop: vi.fn(),
+    mount() {}, fit() {}, focus() {}, sync: async () => {}, start: vi.fn(), startNew, stop: vi.fn(),
   }
   return { terminals: { get: () => terminal } }
 })
@@ -61,6 +62,20 @@ it('opens on a topic, with its Claude session', () => {
   expect(title()).toBe('Fix the DNS')
   expect(button('Start Claude')).toBeDefined()
   expect(button('Harvest')).toBeDefined()
+})
+
+it('resumes the conversation or starts a new one, after a question', () => {
+  panel = open(topic({}))
+  expect(button('New session…')).toBeUndefined() // nothing to leave
+  panel.show(topic({ id: 'b', hasSession: true }))
+  flushSync()
+  expect(button('Resume Claude session')).toBeDefined()
+  click('New session…')
+  expect(startNew).not.toHaveBeenCalled()
+  click('Cancel')
+  click('New session…')
+  click('Start fresh')
+  expect(startNew).toHaveBeenCalledOnce()
 })
 
 const settle = async () => {

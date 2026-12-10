@@ -105,13 +105,34 @@ export class TopicTerminal {
 
   /** Starts or resumes the topic's Claude Code session. */
   async start(): Promise<void> {
+    return this.#open((cols, rows) => TerminalService.Open(this.topicId, cols, rows))
+  }
+
+  /** Starts a new conversation. The topic lets go of the previous one. */
+  async startNew(): Promise<void> {
+    return this.#open(async (cols, rows) => {
+      // Output may come before the answer, and is numbered from 0 again: it waits.
+      this.#synced = false
+      try {
+        const st = await TerminalService.OpenNew(this.topicId, cols, rows)
+        this.#term.reset()
+        this.#have = 0
+        return st
+      } catch (e) {
+        this.#synced = true
+        this.#pending = []
+        throw e
+      }
+    })
+  }
+
+  async #open(call: (cols: number, rows: number) => Promise<TermState>): Promise<void> {
     if (this.busy || this.running) return
     this.busy = true
     this.error = ''
     try {
       this.fit()
-      const st = await TerminalService.Open(this.topicId, this.#term.cols, this.#term.rows)
-      this.#apply(st)
+      this.#apply(await call(this.#term.cols, this.#term.rows))
       this.#term.focus()
     } catch (e) {
       this.error = String(e)
@@ -143,7 +164,6 @@ export class TopicTerminal {
     this.#have = 0
     this.#synced = true
     this.#pending = []
-    if (wasRunning) await this.start()
   }
 
   focus(): void {

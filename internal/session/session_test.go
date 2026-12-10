@@ -360,3 +360,31 @@ func TestIsTyping(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenNewLeavesTheConversation(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tp, _ := f.g.Plant(ctx, "Topic", "")
+	id := func() string { got, _ := f.g.Get(ctx, tp.ID); return *got.ClaudeSessionID }
+	if _, err := f.svc.Open(ctx, tp.ID, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	old := id()
+	f.stored[old] = claude.TranscriptResumable
+	if _, err := f.svc.OpenNew(ctx, tp.ID, 80, 24); err == nil || id() != old {
+		t.Fatal("replaced a running session")
+	}
+	f.svc.Stop(tp.ID)
+	if _, err := f.svc.OpenNew(ctx, tp.ID, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	if id() == old || !slices.Equal(f.terms.started[1].Args, []string{"--session-id", id()}) {
+		t.Fatalf("%v", f.terms.started[1].Args)
+	}
+	// From then on, the new one is resumed.
+	f.stored[id()] = claude.TranscriptResumable
+	f.svc.Stop(tp.ID)
+	if _, err := f.svc.Open(ctx, tp.ID, 80, 24); err != nil || !slices.Equal(f.terms.started[2].Args, []string{"--resume", id()}) {
+		t.Fatalf("%v %v", f.terms.started[2].Args, err)
+	}
+}

@@ -69,6 +69,15 @@ func (s *TerminalService) Open(ctx context.Context, topicID string, cols, rows i
 	return toTermState(snap), err
 }
 
+// OpenNew starts a new conversation instead of resuming the topic's.
+func (s *TerminalService) OpenNew(ctx context.Context, topicID string, cols, rows int) (TermState, error) {
+	if !validSize(cols, rows) {
+		return TermState{}, errors.New("invalid terminal size")
+	}
+	snap, err := s.sessions.OpenNew(ctx, topicID, uint16(cols), uint16(rows))
+	return toTermState(snap), err
+}
+
 // Attach returns the terminal's state without starting anything.
 func (s *TerminalService) Attach(topicID string) TermState {
 	return toTermState(s.sessions.Snapshot(topicID))

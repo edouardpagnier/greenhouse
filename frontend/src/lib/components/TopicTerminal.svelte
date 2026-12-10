@@ -23,6 +23,13 @@
     }
   })
 
+  let asking = $state(false)
+  $effect(() => {
+    void topicId
+    void term.running
+    asking = false
+  })
+
   const startLabel = $derived(term.started || hasSession ? 'Resume Claude session' : 'Start Claude')
 </script>
 
@@ -41,9 +48,22 @@
         {#if term.started}
           <p>The session ended{term.exitCode > 0 && term.exitCode !== 129 ? ` (exit ${term.exitCode})` : ''}. The conversation is kept.</p>
         {/if}
-        <button class="primary" onclick={() => term.start()} disabled={term.busy}>
-          {term.busy ? 'Starting…' : startLabel}
-        </button>
+        {#if asking}
+          <p class="ask">Start a new conversation? The topic lets go of the previous one. The files Claude made stay.</p>
+          <div class="choices">
+            <button class="primary" onclick={() => term.startNew()} disabled={term.busy}>{term.busy ? 'Starting…' : 'Start fresh'}</button>
+            <button class="second" onclick={() => (asking = false)} disabled={term.busy}>Cancel</button>
+          </div>
+        {:else}
+          <div class="choices">
+            <button class="primary" onclick={() => term.start()} disabled={term.busy}>
+              {term.busy ? 'Starting…' : startLabel}
+            </button>
+            {#if term.started || hasSession}
+              <button class="second" onclick={() => (asking = true)} disabled={term.busy}>New session…</button>
+            {/if}
+          </div>
+        {/if}
         {#if term.error}<p class="error">{term.error}</p>{/if}
       </div>
     {/if}
@@ -65,5 +85,9 @@
   .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: color-mix(in srgb, var(--pane) 75%, transparent); z-index: 5; }
   .overlay p { margin: 0; }
   .overlay button { padding: 10px 20px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+  .ask { max-width: 380px; text-align: center; font-size: 15px; }
+  .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .second { background: var(--cell); border-color: transparent; color: inherit; }
+  .second:hover { background: var(--cell-hover); }
   .error { color: var(--sun); max-width: 80%; text-align: center; user-select: text; -webkit-user-select: text; }
 </style>
