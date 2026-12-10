@@ -63,10 +63,10 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     overflow: hidden;
-    background: #fbf9f4;
+    background: #f3f7f4;
   }
   @media (prefers-color-scheme: dark) {
-    .terminal { background: #171815; }
+    .terminal { background: #0b130e; }
   }
   .bar {
     display: flex;

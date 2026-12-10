@@ -1,57 +1,75 @@
+@import '@fontsource-variable/familjen-grotesk/index.css';
+
 /* Greenhouse: sober, warm, readable. Follows the system light/dark mode.
    Never alarming: no red, the worst state is a muted, wilted tone. */
 
 :root {
-  --bg: #f7f4ee;
-  --bg-elev: #fffdf9;
-  --bg-sunken: #efeae1;
-  --line: #e2dbcf;
-  --text: #2d2a24;
-  --text-soft: #6f685c;
-  --text-faint: #9c9486;
-  --leaf: #4f8a4b;
-  --leaf-soft: #dcebd5;
-  --bud: #c77d9b;
-  --bud-soft: #f5e3ea;
-  --sun: #c99a3b;
-  --sun-soft: #f6ead0;
-  --frost: #6f8fae;
-  --focus: #4f8a4b66;
-  --plant-lift: 0%;
-  --wood: #9a8468;
-  --pot: #c98f6b;
-  --pot-rim: #d6a17f;
-  --soil: #7b6753;
+  --bg: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-sunken: #f3f7f4;
+  --pale: #e4ece7;
+  --hover: #10231a14;
+  --line: #cfd8d2;
+  --text: #10231a;
+  --text-soft: #42544a;
+  --text-faint: #607167;
+  --leaf: #0b6b3a;
+  --on-leaf: #ffffff;
+  --leaf-soft: #dff2e6;
+  --leaf-line: #8cc9a3;
+  --bud: #a81d59;
+  --bud-soft: #fbe3ed;
+  --sun: #8a4b00;
+  --sun-soft: #ffeccb;
+  --frost: #47789f;
   --plum: #8a6aa8;
+  --focus: #0b6b3a80;
+  --tray: #0b6b3a;
+  --on-tray: #ffffff;
+  --tray-soft: #c9ecd6;
+  --cell: #0a5a31;
+  --cell-hover: #084c29;
+  --plant-lift: 0%;
+  --wood: #8a6a4f;
+  --pot: #b8694a;
+  --pot-rim: #cf7f5c;
+  --soil: #3d2c22;
   --radius: 10px;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font: "Familjen Grotesk Variable", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1d1a;
-    --bg-elev: #242622;
-    --bg-sunken: #171815;
-    --line: #34372f;
-    --text: #e9e6de;
-    --text-soft: #a9a497;
-    --text-faint: #777267;
-    --leaf: #8cc47f;
-    --leaf-soft: #2c3a28;
-    --bud: #e0a3bd;
-    --bud-soft: #40303a;
-    --sun: #e0b65e;
-    --sun-soft: #3d3423;
+    --bg: #101a14;
+    --bg-elev: #18251d;
+    --bg-sunken: #152019;
+    --pale: #213128;
+    --hover: #ffffff1a;
+    --line: #2f4036;
+    --text: #eaf3ed;
+    --text-soft: #a9bcb0;
+    --text-faint: #8a9e92;
+    --leaf: #7fd6a0;
+    --on-leaf: #06301b;
+    --leaf-soft: #17382a;
+    --leaf-line: #3f7d5b;
+    --bud: #ff9cc4;
+    --bud-soft: #43202f;
+    --sun: #ffc76b;
+    --sun-soft: #3d3118;
     --frost: #9db7d1;
-    --focus: #8cc47f66;
-    --plant-lift: 10%;
-    --wood: #a08b70;
-    --pot: #a8714f;
-    --pot-rim: #b98362;
-    --soil: #57483a;
     --plum: #b79ad1;
+    --focus: #7fd6a080;
+    --tray: #0a3d24;
+    --cell: #0d4d2e;
+    --cell-hover: #115c38;
+    --plant-lift: 12%;
+    --wood: #a08b70;
+    --pot: #9a5f48;
+    --pot-rim: #b4745a;
+    --soil: #2c211b;
   }
 }
 
@@ -64,7 +82,7 @@ html, body, #app {
 
 body {
   font-family: var(--font);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--text);
   background: var(--bg);
@@ -98,11 +116,11 @@ button {
   border-radius: 7px;
   padding: 4px 10px;
 }
-button:hover { background: var(--bg-sunken); }
-button.primary { background: var(--leaf); border-color: var(--leaf); color: var(--bg-elev); }
-button.primary:hover { filter: brightness(1.06); }
+button:hover { background: var(--pale); }
+button.primary { background: var(--leaf); border-color: var(--leaf); color: var(--on-leaf); }
+button.primary:hover { background: var(--leaf); filter: brightness(1.06); }
 button.ghost { border-color: transparent; background: transparent; }
-button.ghost:hover { background: var(--bg-sunken); }
+button.ghost:hover { background: var(--hover); }
 button:disabled { opacity: .5; cursor: default; }
 
 .drag { --wails-draggable: drag; }

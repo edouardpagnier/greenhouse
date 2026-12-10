@@ -11,10 +11,10 @@ import { TerminalService, EVENT_TERM_DATA, EVENT_TERM_EXIT, type TermState } fro
 import { fromBase64, InputQueue, newPart, toBase64 } from './termstream'
 
 const light: ITheme = {
-  background: '#fbf9f4',
-  foreground: '#2d2a24',
-  cursor: '#4f8a4b',
-  cursorAccent: '#fbf9f4',
+  background: '#f3f7f4',
+  foreground: '#10231a',
+  cursor: '#0b6b3a',
+  cursorAccent: '#f3f7f4',
   selectionBackground: '#4f8a4b40',
   black: '#2d2a24', red: '#b0563f', green: '#4f8a4b', yellow: '#a87a22',
   blue: '#46709a', magenta: '#9c5a7d', cyan: '#3f8584', white: '#d8d2c6',
@@ -23,10 +23,10 @@ const light: ITheme = {
 }
 
 const dark: ITheme = {
-  background: '#171815',
+  background: '#0b130e',
   foreground: '#e9e6de',
-  cursor: '#8cc47f',
-  cursorAccent: '#171815',
+  cursor: '#7fd6a0',
+  cursorAccent: '#0b130e',
   selectionBackground: '#8cc47f40',
   black: '#2a2c27', red: '#d98a73', green: '#8cc47f', yellow: '#e0b65e',
   blue: '#86a9cf', magenta: '#cf98b6', cyan: '#7dc0bc', white: '#d6d2c8',
