@@ -185,3 +185,45 @@ func (s *Store) DeleteMeetingsOf(ctx context.Context, topicID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM meetings WHERE topic_id = ?`, topicID)
 	return err
 }
+
+// MeetingText is what was said in a meeting, for the search.
+type MeetingText struct {
+	ID, TopicID string
+	StartedAt   time.Time
+	Transcript  []domain.Segment
+	Minutes     *domain.Minutes
+}
+
+// EachMeetingText goes through the transcribed meetings, latest first. do must
+// not use the store.
+func (s *Store) EachMeetingText(ctx context.Context, do func(MeetingText)) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, topic_id, started_at, transcript, minutes FROM meetings
+		WHERE transcript IS NOT NULL ORDER BY started_at DESC, id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			m          MeetingText
+			started    int64
+			transcript string
+			minutes    sql.NullString
+		)
+		if err := rows.Scan(&m.ID, &m.TopicID, &started, &transcript, &minutes); err != nil {
+			return err
+		}
+		m.StartedAt = time.UnixMilli(started)
+		if err := json.Unmarshal([]byte(transcript), &m.Transcript); err != nil {
+			return err
+		}
+		if minutes.Valid {
+			m.Minutes = &domain.Minutes{}
+			if err := json.Unmarshal([]byte(minutes.String), m.Minutes); err != nil {
+				return err
+			}
+		}
+		do(m)
+	}
+	return rows.Err()
+}
