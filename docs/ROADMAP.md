@@ -18,8 +18,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 8 | Daily use: open at login, confirmation before quitting, interrupted sessions, CI | **Done** |
 | 9 | Several greenhouses | **Done** |
 | 10 | Meetings: recording | **Done** |
-| 11 | Meetings: local transcription | Next |
-| 12 | Meetings: minutes by Claude | To do |
+| 11 | Meetings: local transcription | **Done** |
+| 12 | Meetings: minutes by Claude | Next |
 
 Later, in no fixed order: morning review, search, cuttings (deriving a topic
 from another), telling voices apart in a room, Developer ID certificate and
@@ -304,15 +304,42 @@ What exists:
 Audio is not encrypted beyond what FileVault does, and is kept until deleted;
 step 11 deletes it once transcribed.
 
-### Step 11: transcription
+### Step 11: transcription (done)
 
-- On the Mac, in French and English. Audio never leaves it.
-- Engine chosen by a test on real recordings in both languages: Parakeet v3,
-  Whisper large-v3-turbo, Apple's SpeechAnalyzer.
-- A model is downloaded only when the user asks, from a fixed address, and its
-  checksum is verified.
-- Timestamped transcript, the two tracks merged, editable.
-- Audio is deleted once transcribed, unless the user chooses to keep it.
+Engines compared on two one-minute recordings, French and English:
+
+- **Whisper large-v3-turbo** (whisper.cpp, quantized, 574 MB): the best in
+  English, detects the language. 30 minutes of audio in 2 min 20 on an M2 Pro,
+  with 1.3 GB of memory.
+- **SpeechAnalyzer** (macOS 26): as good in French, weaker in English. Same
+  audio in 23 s. The language must be chosen.
+- **Parakeet v3** (sherpa-onnx) was dropped: it switched to English in the
+  middle of French sentences.
+
+The settings hold the language used by default and the engine of each language:
+at first macOS for French, Whisper for English and to detect the language.
+
+What exists:
+
+- Stopping a recording transcribes it, in the default language or in the one
+  chosen with the arrow next to *Stop*. No other step, and no access to the
+  audio files from the app. A button only remains to try again after a failure.
+- `internal/transcribe`: one meeting at a time, in the background. The queue is
+  in the database: it goes on after a restart or a crash. Engines are
+  separate programs next to the app, built by `build/darwin/helpers.sh` from a
+  pinned revision of whisper.cpp and from `build/darwin/speech`.
+- The Whisper model is downloaded on request from a fixed revision, and its
+  checksum verified. This is the only network request Greenhouse makes itself;
+  macOS fetches its own model.
+- `echo.go`: without headphones the microphone also hears the others. What the
+  other track explains is removed. Both talking at once remains imperfect.
+- Whisper invents text in silence: a voice detection model prevents it. An
+  example sentence makes it punctuate French.
+- Timestamped paragraphs, *You* and *Others* (or *Room*), editable, copied in
+  one click. Kept in the database.
+- Audio is deleted once the transcript is saved. It is kept when the
+  transcription fails, is cancelled or finds nothing. A meeting transcribed in
+  the wrong language cannot be transcribed again.
 
 ### Step 12: minutes
 
@@ -368,7 +395,8 @@ step 11 deletes it once transcribed.
 
 ## Working on a new machine
 
-- Go 1.26+, Node 20+, Claude Code installed.
+- Go 1.26+, Node 20+, Claude Code installed. CMake, to build Whisper the first
+  time you package the app (`brew install cmake`).
 - `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0` and put
   `$(go env GOPATH)/bin` on `PATH`.
 - `cd frontend && npm install`. npm 10.9 may crash on vitest's optional

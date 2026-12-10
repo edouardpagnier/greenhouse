@@ -62,6 +62,11 @@ later) or a meeting in a room, from a topic or from the menu bar. The audio
 stays on your Mac, in Greenhouse's data folder. Tell the participants first:
 recording without their agreement is illegal in many countries.
 
+When you stop, the recording is transcribed on your Mac, in French or English,
+then the audio is deleted. The settings choose the language and the engine:
+Whisper, which first downloads its model (574 MB), or the speech recognition of
+macOS 26. The arrow next to *Stop* chooses another language for one meeting.
+
 ## Quick plant
 
 Press ⌥⇧Space in any app, type a title, press Enter: the topic is planted for
