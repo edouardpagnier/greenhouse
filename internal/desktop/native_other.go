@@ -12,3 +12,5 @@ func launchedAtLogin() bool { return false }
 func confirm(title, text, action string) bool { return true }
 
 func openFile(path string, reveal bool) error { return errors.New("not available here yet") }
+
+func trashFile(path string) error { return errors.New("not available here yet") }

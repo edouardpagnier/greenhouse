@@ -1,8 +1,10 @@
 <!-- One topic: its story on the left, its Claude session on the right. In a
      small window, one or the other. -->
 <script lang="ts">
+  import { Events } from '@wailsio/runtime'
   import GreenhousePicker from './GreenhousePicker.svelte'
-  import { MeetingService, TopicService, type MeetingInfo, type SearchHit, type TopicPatch, type TopicView } from '../api'
+  import TopicFiles from './TopicFiles.svelte'
+  import { FilesService, MeetingService, TopicService, type MeetingInfo, type TopicFile, type SearchHit, type TopicPatch, type TopicView } from '../api'
   import { ago, dayLabel, dayOf, dueLabel, dueStatus, horizonLabel, reason } from '../format'
   import { grow } from '../grow'
   import Meetings from './Meetings.svelte'
@@ -29,6 +31,29 @@
   let suggestion = $state('')
   let shown = $state<{ meeting: MeetingInfo; view: 'transcript' | 'minutes'; segment?: number }>()
   let editingId = ''
+  /** The left side: notes and meetings, or the files. */
+  let tab = $state<'notes' | 'files'>('notes')
+  let files = $state.raw<TopicFile[]>([])
+  let filesOf = ''
+  async function loadFiles(id: string) {
+    try {
+      const list = (await FilesService.List(id)) ?? []
+      if (id === topic.id) files = list
+    } catch {
+      // The tab says nothing new.
+    }
+  }
+  $effect(() => {
+    const id = topic.id
+    if (id !== filesOf) {
+      filesOf = id
+      files = []
+    }
+    void loadFiles(id)
+    return Events.On('files:changed', (ev: { data: string }) => {
+      if (ev.data === id) void loadFiles(id)
+    })
+  })
   let notesTimer: ReturnType<typeof setTimeout> | undefined
 
   // Load the editable copies when switching topics, not on every refresh,
@@ -45,6 +70,7 @@
       done = undefined
       suggestion = ''
       shown = undefined
+      tab = 'notes'
     }
   })
 
@@ -55,6 +81,7 @@
     const topicId = id
     if (!hit) return
     side = 'story'
+    tab = 'notes'
     if (hit.in === 'notes') {
       shown = undefined
       return
@@ -258,9 +285,15 @@
         {/if}
       {/key}
     {:else}
+      <div class="tabs" role="tablist" aria-label="Topic">
+        <button role="tab" aria-selected={tab === 'notes'} onclick={() => (tab = 'notes')}>Notes</button>
+        <button role="tab" aria-selected={tab === 'files'} onclick={() => (tab = 'files')}>Files{#if files.length}<span class="count">{files.length}</span>{/if}</button>
+      </div>
+      {#if tab === 'files'}
+        <div class="scroll"><TopicFiles topicId={topic.id} {files} onchange={() => loadFiles(topic.id)} /></div>
+      {:else}
       <div class="scroll">
         <section class="notes">
-          <h2>Notes</h2>
           <textarea
             bind:value={notes}
             use:grow={notes}
@@ -274,6 +307,7 @@
         <Meetings {topic} onshow={(meeting, view) => (shown = { meeting, view })} />
         <p class="faint">Planted {dayOf(topic.createdAt)}, tended {ago(topic.lastUserActivityAt)}</p>
       </div>
+      {/if}
     {/if}
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -327,10 +361,14 @@
   .dates :global(select), .dates label input { height: 32px; }
   .dates > button { margin-left: auto; }
   .done { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: -4px; }
+  .tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 0; border-radius: 8px; background: none; color: var(--text-soft); font-weight: 600; font-size: 15px; }
+  .tabs button:hover { background: var(--hover); color: var(--text); }
+  .tabs [aria-selected='true'] { background: var(--pale); color: var(--text); }
+  .count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--leaf-soft); font-size: 12px; line-height: 18px; text-align: center; }
   .scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; margin: 0 -6px; padding: 0 6px; overflow: auto; }
   .scroll > :global(*) { flex: none; }
   .scroll > p { margin: 0; }
-  h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
   .notes textarea { display: block; width: 100%; min-height: 96px; resize: none; overflow: hidden; padding: 10px 12px; font-family: var(--font); font-size: 15px; line-height: 1.45; }
   footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px; }
   footer > button, footer :global(.record) { padding: 8px 14px; border-radius: 10px; font-weight: 600; }

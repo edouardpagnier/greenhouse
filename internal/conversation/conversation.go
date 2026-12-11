@@ -42,6 +42,10 @@ type Service struct {
 	Home string
 	// Open opens a document with its app, or shows it in the Finder.
 	Open func(path string, reveal bool) error
+	// Made receives the documents that Claude wrote or presented in a topic's
+	// session, all of them each time the conversation goes on. It must not
+	// wait, and may be nil.
+	Made func(topicID string, made []Made)
 
 	mu     sync.Mutex
 	last   int64
@@ -57,6 +61,7 @@ type topic struct {
 	live     live
 	offered  map[string]bool // documents shown, which may be opened
 	asks     []*pending
+	reported int64 // offset when the documents were last passed to Made
 }
 
 type live struct {
@@ -97,6 +102,7 @@ func (s *Service) View(ctx context.Context, topicID string, revision int64) (Vie
 	if err := s.read(t); err != nil {
 		return View{}, err
 	}
+	s.report(topicID, t)
 	if t.revision == revision {
 		return View{Revision: revision}, nil
 	}
@@ -179,7 +185,7 @@ func (s *Service) changed(t *topic) {
 }
 
 func (s *Service) reset(t *topic) {
-	t.offset, t.parser, t.offered = 0, newParser(s.Home), map[string]bool{}
+	t.offset, t.parser, t.offered, t.reported = 0, newParser(s.Home), map[string]bool{}, 0
 	s.changed(t)
 }
 
@@ -227,6 +233,23 @@ func (s *Service) read(t *topic) error {
 		s.changed(t)
 	}
 	return nil
+}
+
+// Refresh reads what was added to the topic's conversation, so that the
+// documents in it are kept even when nobody looks at it.
+func (s *Service) Refresh(ctx context.Context, topicID string) error {
+	_, err := s.View(ctx, topicID, -1)
+	return err
+}
+
+// report passes the documents to Made when the conversation went on: a file
+// may only be there once the tool ran. s.mu must be held.
+func (s *Service) report(topicID string, t *topic) {
+	if s.Made == nil || t.reported == t.offset || len(t.parser.made) == 0 {
+		return
+	}
+	t.reported = t.offset
+	s.Made(topicID, slices.Clone(t.parser.made)) // it must not wait
 }
 
 // writing returns the message being written, unless it is already in the file.

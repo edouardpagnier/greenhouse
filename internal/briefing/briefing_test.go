@@ -151,3 +151,22 @@ func TestChanges(t *testing.T) {
 		t.Errorf("%d minutes told, want 10", told)
 	}
 }
+
+func TestFiles(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	deck := store.TopicFile{TopicID: f.topic.ID, Path: "/w/team deck.pptx", Kind: "slides", AddedAt: time.Now(), Created: true}
+	if err := f.Store.SaveTopicFile(ctx, deck); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Start(ctx, f.topic.ID, 0); !strings.Contains(got, "<file>\n/w/team deck.pptx\n</file>") || !strings.Contains(got, "When the user deletes one") {
+		t.Fatal(got)
+	}
+	deck.Removed = true
+	if err := f.Store.SaveTopicFile(ctx, deck); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Changes(ctx, f.topic.ID); !strings.Contains(got, "Deleted by the user, no longer to be used: the file team deck.pptx.") {
+		t.Fatal(got)
+	}
+}

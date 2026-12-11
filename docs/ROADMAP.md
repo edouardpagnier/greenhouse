@@ -28,7 +28,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 18 | Claude looks after the topic | **Done** |
 | 19 | The session as a conversation | **Done**, with push to talk, documents, images and permission buttons |
 | 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | **Done** |
-| 21 | Files of a topic: kept from every session, in a tab of the topic | Planned |
+| 21 | Files of a topic: kept from every session, in a tab of the topic | **Done** |
 | 22 | Start of the day: what changed overnight, and the topic to tackle now | Planned |
 
 What real meetings show to be wrong comes before new steps.
@@ -602,7 +602,7 @@ Part 2: permissions (done):
   - A process of the session holds the token and could show a card of its own; what it
     gets back is only the user's answer to that card.
 
-## Steps 20 to 22 (asked for; 20 done)
+## Steps 20 to 22 (asked for; 20 and 21 done)
 
 ### Step 20: greenhouse of a topic (done)
 
@@ -612,17 +612,42 @@ Part 2: permissions (done):
 - Done: a menu under the dot (arrows, Escape, a click outside closes it). With a single
   greenhouse, the dot and name show, and there is nothing to click.
 
-### Step 21: files of a topic
+### Step 21: files of a topic (done)
 
 - Every file created during the topic's Claude sessions is kept and listed in a tab of the
   topic screen, also when no folder was chosen and Claude wrote to a temporary folder.
 - They stay after *End session* and a new session: the files of earlier sessions are still
   there.
 - A cross at the top right of a file removes it from the topic.
-- To decide: files of temporary folders must be copied into Greenhouse's data (private,
-  0600, out of a chosen folder that may be shared), since the system empties those folders;
-  files of the topic's own folder can stay where they are. A size limit, and what the cross
-  deletes (the copy, or the file itself), to settle before building.
+- Decided and done:
+  - Kept: the documents (same kinds as the cards of the conversation) that Claude writes or
+    edits, and those it names in its answers, such as a deck made by a script. Not those it
+    only read, nor those the user named.
+  - Previews are left out: images named in the same answer as a document, or named as a
+    preview (`-preview`, `aperçu`, `thumbnail`…). Claude is asked to name its previews so, and
+    to give the full path of each document it makes. They still show in the conversation.
+  - Files of temporary folders are copied into `files/<topic-id>/` in Greenhouse's data
+    (0700, copies 0600), and open from there; a newer version replaces the copy. Others stay
+    where they are. A copy is at most 50 MB: a larger file is listed, and says it was too
+    large to keep.
+  - The cross deletes a file that Claude made: it goes to the Trash (Put Back works), with
+    Greenhouse's copy. Claude made it when it is in the topic's own folder or a temporary
+    folder, or was created after the user's message that Claude answered with it (the file's
+    creation date). A file of the user that Claude only changed is taken out of the list and
+    stays on disk; it comes back if Claude changes it again.
+  - The briefing lists the topic's files, and tells Claude at the next message which ones
+    the user deleted, so that it does not use them or make them again.
+  - `internal/topicfiles`, table `topic_files`. The conversation is read again at each `Stop`
+    and when a session ends, so that files are kept even when the topic is not open. Purging
+    a topic deletes its copies.
+  - Only the sessions from now on: earlier ones are not read again.
+- **Trade-offs**:
+  - Copies of temporary files stay on the Mac until removed or the topic is purged; they
+    hold what Claude made, private to the user. Paths are never logged.
+  - A file is taken for Claude's by its creation date: one the user made in the folder while
+    Claude was answering, and that Claude named, would go to the Trash too. The Trash keeps
+    it.
+  - The paths of the topic's files go to Anthropic with the briefing, as the notes do.
 
 ### Step 22: start of the day
 

@@ -110,6 +110,14 @@ A session knows its topic from the start: title, due date, notes and the minutes
 of its meetings. It is also told when they change. They go to Anthropic with the
 conversation, and stay in Claude Code's history. The settings can turn this off.
 
+## Files of a topic
+
+The *Files* tab of a topic keeps the documents Claude made or presented there, from every
+session: decks, PDFs, spreadsheets, images… Those it made in a temporary folder are copied
+into Greenhouse's data (50 MB at most each), since the system empties those folders. A
+click opens one. The cross deletes a file Claude made, to the Trash, and Claude is told;
+a file of yours that Claude only changed leaves the list and stays on disk.
+
 ## Greenhouses
 
 Sort your topics into several greenhouses (work, personal…), and show one or

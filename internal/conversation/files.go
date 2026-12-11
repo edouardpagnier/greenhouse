@@ -98,7 +98,7 @@ func spacedStarts(text string, end int) []int {
 			}
 			continue
 		}
-		if (text[i] == '/' || strings.HasPrefix(text[i:], "~/")) && i < end-1 && (i == 0 || strings.ContainsRune(" \t(\"':", rune(text[i-1]))) && spaces > 0 {
+		if (text[i] == '/' || strings.HasPrefix(text[i:], "~/")) && i < end-1 && (i == 0 || strings.ContainsRune(" \t\n(\"':", rune(text[i-1]))) && spaces > 0 {
 			out = append(out, i)
 		}
 	}
@@ -111,9 +111,11 @@ var tempDirs = []string{"/tmp/", "/private/tmp/", "/var/folders/", "/private/var
 // temporary tells a file of a temporary folder: a draft that the user did not
 // ask for. Images there are shown: they are previews of Claude's work.
 func temporary(path string) bool {
-	if kindOf(path) == "image" {
-		return false
-	}
+	return kindOf(path) != "image" && InTemp(path)
+}
+
+// InTemp tells a path in a temporary folder, which the system empties.
+func InTemp(path string) bool {
 	for _, dir := range tempDirs {
 		if strings.HasPrefix(path, dir) {
 			return true
@@ -139,6 +141,10 @@ func absolute(p, cwd, home string) string {
 	return filepath.Clean(p)
 }
 
+// Document returns the file if it is a document that exists, as a regular file
+// once links are followed.
+func Document(path string) (File, bool) { return document(path) }
+
 // document returns the file if it is a document that exists, as a regular file
 // once links are followed.
 func document(path string) (File, bool) {
@@ -160,6 +166,9 @@ var imageTypes = map[string]string{
 	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
 	".svg": "image/svg+xml", ".heic": "image/heic", ".tif": "image/tiff", ".tiff": "image/tiff",
 }
+
+// ImageType returns the type of an image file, or "".
+func ImageType(path string) string { return imageTypes[strings.ToLower(filepath.Ext(path))] }
 
 // Image returns an image that the conversation of the topic shows, and its type.
 func (s *Service) Image(topicID, path string) ([]byte, string, error) {

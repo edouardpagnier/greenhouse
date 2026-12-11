@@ -2,6 +2,7 @@
 export {
   AppService,
   DictationService,
+  FilesService,
   GreenhouseService,
   MeetingService,
   MinutesService,
@@ -43,3 +44,4 @@ export const EVENT_OPEN_SETTINGS = 'nav:open-settings'
 export const EVENT_QUICK_SHOWN = 'quick:shown'
 export const EVENT_TERM_DATA = 'term:data'
 export const EVENT_TERM_EXIT = 'term:exit'
+export type { File as TopicFile } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/topicfiles'

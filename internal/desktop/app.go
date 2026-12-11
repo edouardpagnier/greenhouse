@@ -32,6 +32,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/session"
 	"github.com/edouardpagnier/greenhouse/internal/store"
 	"github.com/edouardpagnier/greenhouse/internal/term"
+	"github.com/edouardpagnier/greenhouse/internal/topicfiles"
 	"github.com/edouardpagnier/greenhouse/internal/transcribe"
 )
 
@@ -102,9 +103,21 @@ func Run(assets fs.FS) error {
 		Home: home,
 		Open: openFile,
 	}
+	kept := &topicfiles.Service{Store: st, Dir: p.FilesDir, Scratch: p.ScratchDir, Trash: trashFile, Clock: clock.Real{}, Open: openFile, Log: logger,
+		Changed: func(topicID string) {
+			if shell != nil {
+				shell.app.Event.Emit(EventFilesChanged, topicID)
+			}
+		},
+	}
+	talk.Made = kept.Made
 	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers) {
 		if in == domain.InputPrompt || in == domain.InputSessionStart {
 			talk.Quiet(topicID)
+		}
+		if in == domain.InputStop {
+			// What Claude made is kept even when nobody looks at the topic.
+			go func() { _ = talk.Refresh(context.WithoutCancel(ctx), topicID) }()
 		}
 		sessions.HookEvent(ctx, topicID, in, h)
 	}, talk.Writing, talk.Ask, brief, logger)
@@ -127,6 +140,7 @@ func Run(assets fs.FS) error {
 		Exit: func(key string, code int) {
 			sessions.Exited(ctx, key)
 			talk.Quiet(key)
+			go func() { _ = talk.Refresh(ctx, key) }()
 			if shell != nil {
 				shell.app.Event.Emit(EventTermExit, TermExit{TopicID: key, Code: code})
 			}
@@ -221,6 +235,7 @@ func Run(assets fs.FS) error {
 			application.NewService(&SearchService{store: st}),
 			application.NewService(&MinutesService{store: st, writer: writer, pub: pub}),
 			application.NewService(dictation),
+			application.NewService(&FilesService{files: kept}),
 			application.NewService(&TranscriptService{recorder: recorder, transcriber: transcriber}),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},

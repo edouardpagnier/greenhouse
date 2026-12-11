@@ -9,9 +9,11 @@ package conversation
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -54,6 +56,7 @@ type entry struct {
 	UUID      string          `json:"uuid"`
 	Parent    string          `json:"parentUuid"`
 	Cwd       string          `json:"cwd"`
+	Time      time.Time       `json:"timestamp"`
 	Sidechain bool            `json:"isSidechain"` // a subagent
 	Meta      bool            `json:"isMeta"`
 	Summary   bool            `json:"isCompactSummary"`
@@ -85,6 +88,11 @@ type parser struct {
 	messages int
 	cwd      string // where the session works, for relative paths
 	home     string
+	// made are the documents that Claude wrote or presented, temporary ones
+	// included, in order.
+	made []Made
+	// turn is when the user's last message came.
+	turn time.Time
 }
 
 func newParser(home string) *parser {
@@ -109,8 +117,15 @@ func (p *parser) line(b []byte) {
 			case "text":
 				p.add(Claude, b.Text)
 				if n := len(p.items); n > 0 && p.items[n-1].Kind == Claude {
-					for _, m := range mentioned(b.Text) {
+					named := mentioned(b.Text)
+					// Images named with a document are its previews: the
+					// document is what the user wants to keep.
+					withDocument := slices.ContainsFunc(named, func(m string) bool { return kindOf(m) != "image" })
+					for _, m := range named {
 						p.file(n-1, m)
+						if !withDocument || kindOf(m) != "image" {
+							p.keep(m)
+						}
 					}
 				}
 			case "tool_use":
@@ -164,6 +179,7 @@ func (p *parser) user(e entry) {
 			p.items = p.items[:n]
 		}
 		p.add(You, text)
+		p.turn = e.Time
 		for _, m := range mentioned(text) {
 			p.file(len(p.items)-1, m)
 		}
@@ -218,6 +234,9 @@ func (p *parser) step(b block) {
 		}
 		if json.Unmarshal(b.Input, &in) == nil {
 			p.file(i, in.File+in.Notebook)
+			if b.Name != "Read" {
+				p.keep(in.File + in.Notebook)
+			}
 		}
 	}
 }
@@ -229,6 +248,30 @@ func (p *parser) file(item int, path string) {
 	}
 	if a := absolute(path, p.cwd, p.home); a != "" && !temporary(a) && len(p.items[item].paths) < 4*maxFiles && !slices.Contains(p.items[item].paths, a) {
 		p.items[item].paths = append(p.items[item].paths, a)
+	}
+}
+
+// Made is a document that Claude wrote or presented.
+type Made struct {
+	Path string
+	// Since is when the user's message that it answered came, or zero: a file
+	// that was not there before was made by Claude.
+	Since time.Time
+}
+
+// maxMade bounds the documents kept from one session.
+const maxMade = 1000
+
+// previewName tells an image named as the preview of something else.
+var previewName = regexp.MustCompile(`(?i)(preview|aper[çc]u|thumbnail|vignette)`)
+
+// keep notes a document that Claude wrote or presented. Previews are left out.
+func (p *parser) keep(path string) {
+	if kindOf(path) == "" || len(p.made) >= maxMade || (kindOf(path) == "image" && previewName.MatchString(filepath.Base(path))) {
+		return
+	}
+	if a := absolute(path, p.cwd, p.home); a != "" && !slices.ContainsFunc(p.made, func(m Made) bool { return m.Path == a }) {
+		p.made = append(p.made, Made{Path: a, Since: p.turn})
 	}
 }
 

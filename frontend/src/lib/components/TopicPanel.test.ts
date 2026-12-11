@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
-const { service, startNew, focus, say, talk, dictation, openFile, decide } = vi.hoisted(() => ({
+const { service, startNew, focus, say, talk, dictation, openFile, decide, filesService, listeners } = vi.hoisted(() => ({
+  listeners: new Map<string, (ev: { data: string }) => void>(),
+  filesService: { List: vi.fn(async (_: string): Promise<unknown[]> => []), Open: vi.fn(async () => {}), Remove: vi.fn(async () => {}), Image: vi.fn(async () => 'data:image/png;base64,AA==') },
   startNew: vi.fn(),
   focus: vi.fn(),
   decide: vi.fn(async () => {}),
@@ -16,8 +18,8 @@ const { service, startNew, focus, say, talk, dictation, openFile, decide } = vi.
     DoneForToday: vi.fn(async () => ({ next: '2026-12-14', horizon: 'week' })), SuggestFirst: vi.fn(async () => '2026-12-15'),
   },
 }))
-vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() } }))
-vi.mock('../api', () => ({ DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile, Decide: decide, Image: async () => 'data:image/png;base64,AA==' }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
+vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() }, Events: { On: (name: string, f: (ev: { data: string }) => void) => { listeners.set(name, f); return () => listeners.delete(name) } } }))
+vi.mock('../api', () => ({ FilesService: filesService, DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile, Decide: decide, Image: async () => 'data:image/png;base64,AA==' }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
@@ -271,4 +273,38 @@ it('proposes a day to start when a due date is set', async () => {
   await due()
   click('Start on Tue 15 Dec')
   expect(service.PlanNext).toHaveBeenLastCalledWith('b', '2026-12-15')
+})
+
+it('keeps the files of the topic in a tab', async () => {
+  const deck = { path: '/tmp/out/deck.pptx', name: 'deck.pptx', kind: 'slides', size: 52_000, modified: 1, addedAt: Date.now(), copied: true, tooLarge: false, gone: false, created: true }
+  const draft = { path: '/w/draft.docx', name: 'draft.docx', kind: 'doc', size: 900, modified: 1, addedAt: Date.now(), copied: false, tooLarge: false, gone: true, created: false }
+  filesService.List.mockResolvedValue([deck, draft])
+  panel = open(topic({}))
+  await settle()
+  expect(filesService.List).toHaveBeenCalledWith('a')
+  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')]
+  expect(tab.map((t) => t.textContent)).toEqual(['Notes', 'Files2'])
+  expect(document.querySelector('[aria-label=Notes]')).not.toBeNull()
+  tab[1].click()
+  flushSync()
+  expect(document.querySelector('[aria-label=Notes]')).toBeNull()
+  const items = [...document.querySelectorAll('.files li')]
+  expect(items.map((li) => li.querySelector('.meta')?.textContent?.split(' · ')[0])).toEqual(['Kept by Greenhouse', 'No longer on disk'])
+  items[0].querySelector<HTMLButtonElement>('.open')!.click()
+  expect(filesService.Open).toHaveBeenLastCalledWith('a', deck.path, false)
+  expect(items[1].querySelector<HTMLButtonElement>('.open')!.disabled).toBe(true)
+  filesService.List.mockResolvedValue([draft])
+  items[0].querySelector<HTMLButtonElement>('.remove')!.click()
+  await settle()
+  await settle()
+  expect(filesService.Remove).toHaveBeenCalledWith('a', deck.path)
+  expect(document.querySelectorAll('.files li').length).toBe(1)
+  expect(document.querySelector('.files [role=status]')?.textContent).toBe('deck.pptx is in the Trash.')
+  expect(document.querySelector('.files .remove')?.getAttribute('aria-label')).toBe('Remove draft.docx') // the user's: it stays
+  // Claude made another one.
+  filesService.List.mockResolvedValue([deck, draft])
+  listeners.get('files:changed')!({ data: 'a' })
+  await settle()
+  expect(document.querySelectorAll('.files li').length).toBe(2)
+  filesService.List.mockResolvedValue([])
 })

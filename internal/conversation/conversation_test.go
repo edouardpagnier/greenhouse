@@ -324,3 +324,70 @@ func TestPermissions(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 }
+
+func TestMade(t *testing.T) {
+	f := newFixture(t)
+	var got [][]string
+	f.Made = func(_ string, made []Made) { got = append(got, pathsOf(made)) }
+	line := func(kind, uuid, content string) string {
+		return `{"type":"` + kind + `","uuid":"` + uuid + `","cwd":"/w","message":{"content":` + content + `}}` + "\n"
+	}
+	f.write(line("user", "u1", `"Look at ~/in.pdf and make a deck"`) +
+		line("assistant", "a1", `[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/w/in.pdf"}},{"type":"tool_use","id":"t2","name":"Write","input":{"file_path":"/tmp/make.py"}},{"type":"tool_use","id":"t3","name":"Edit","input":{"file_path":"notes.md"}}]`) +
+		line("assistant", "a2", `[{"type":"text","text":"The deck is in `+"`/tmp/out/deck.pptx`"+`, and notes.md is updated."}]`))
+	f.view(0)
+	want := []string{"/w/notes.md", "/tmp/out/deck.pptx"} // not what was read, said by the user, or a script
+	if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("%q", got)
+	}
+	f.view(0)
+	if len(got) != 1 {
+		t.Fatal("told again with nothing new")
+	}
+	f.write(line("assistant", "a3", `[{"type":"text","text":"Done."}]`))
+	f.view(0)
+	if len(got) != 2 || !reflect.DeepEqual(got[1], want) { // the deck may only be there now
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestMadeLeavesPreviewsOut(t *testing.T) {
+	f := newFixture(t)
+	var got []string
+	f.Made = func(_ string, made []Made) { got = pathsOf(made) }
+	line := func(uuid, content string) string {
+		return `{"type":"assistant","uuid":"` + uuid + `","cwd":"/w","message":{"content":` + content + `}}` + "\n"
+	}
+	f.write(line("a1", `[{"type":"text","text":"I made a small PDF:\n\n/Users/me/Library/Application Support/Greenhouse/scratch/x/test.pdf\n\nIt shows well:\n\n![Preview](/Users/me/Library/Application Support/Greenhouse/scratch/x/test.png)"}]`) +
+		line("a2", `[{"type":"tool_use","id":"t1","name":"Write","input":{"file_path":"/w/deck-preview.png"}}]`) +
+		line("a3", `[{"type":"text","text":"Here is the chart you asked for: `+"`chart.png`"+`"}]`))
+	f.view(0)
+	// A path with spaces also gives its end alone, which is no file: only
+	// existing ones are kept.
+	want := []string{"/Users/me/Library/Application Support/Greenhouse/scratch/x/test.pdf", "/w/Support/Greenhouse/scratch/x/test.pdf", "/w/chart.png"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%q", got)
+	}
+}
+
+func pathsOf(made []Made) []string {
+	var out []string
+	for _, m := range made {
+		out = append(out, m.Path)
+	}
+	return out
+}
+
+func TestMadeSince(t *testing.T) {
+	f := newFixture(t)
+	var got []Made
+	f.Made = func(_ string, made []Made) { got = made }
+	f.write(`{"type":"assistant","uuid":"a0","message":{"content":[{"type":"text","text":"Earlier: /w/old.pdf"}]}}` + "\n" +
+		`{"type":"user","uuid":"u1","timestamp":"2026-12-11T21:28:40.123Z","message":{"content":"Make a PDF"}}` + "\n" +
+		`{"type":"assistant","uuid":"a1","timestamp":"2026-12-11T21:29:00Z","message":{"content":[{"type":"text","text":"Here: /w/test.pdf and again /w/old.pdf"}]}}` + "\n")
+	f.view(0)
+	at := time.Date(2026, 12, 11, 21, 28, 40, 123e6, time.UTC)
+	if len(got) < 2 || got[0].Path != "/w/old.pdf" || !got[0].Since.IsZero() || got[1].Path != "/w/test.pdf" || !got[1].Since.Equal(at) {
+		t.Fatalf("%+v", got)
+	}
+}
