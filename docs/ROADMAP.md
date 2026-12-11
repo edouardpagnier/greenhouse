@@ -29,7 +29,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 19 | The session as a conversation | **Done**, with push to talk, documents, images and permission buttons |
 | 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | **Done** |
 | 21 | Files of a topic: kept from every session, in a tab of the topic | Planned |
-| 22 | Focus: Claude suggests the topic to tackle now | Planned |
+| 22 | Start of the day: what changed overnight, and the topic to tackle now | Planned |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -624,14 +624,21 @@ Part 2: permissions (done):
   files of the topic's own folder can stay where they are. A size limit, and what the cross
   deletes (the copy, or the file itself), to settle before building.
 
-### Step 22: focus
+### Step 22: start of the day
 
-- A button on the Day screen. Claude, given the day (topics planned, due dates, what is
-  late, meetings, what each topic is waiting for), suggests one topic to tackle now, and
-  why, in a sentence or two; one click opens it.
-- To decide: whether it may suggest another one when the user says no, and whether it runs
-  on a short one-off call like the minutes, rather than in a topic's session. Not to be
-  confused with the quiet hours of the reminders (step 5).
+- The morning return to the Day screen (step 17) only shows the usual screen: the start of
+  the day does not stand out.
+- A short band above the day, the first time it shows each day: what changed since the
+  evening before, in a few lines. What Claude finished, minutes ready to read, what is due
+  soon or late, what is wilting. Each line opens its topic; the band goes once read or
+  closed, and stays away for the rest of the day.
+- Focus, in the band and as a button on the Day screen: Claude, given the day (topics
+  planned, due dates, what is late, meetings, what each topic is waiting for), suggests one
+  topic to tackle now, and why, in a sentence or two; one click opens it.
+- To decide: whether the band's lines are written by Claude or put together by the app
+  (faster, nothing sent); whether focus may suggest another topic when the user says no;
+  whether it runs on a short one-off call like the minutes, rather than in a topic's
+  session. Not to be confused with the quiet hours of the reminders (step 5).
 
 ## Decisions
 
