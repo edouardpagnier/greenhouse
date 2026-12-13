@@ -11,6 +11,8 @@
   import { topics } from '../topics.svelte'
   import AskDay from './AskDay.svelte'
   import DayView from './DayView.svelte'
+  import MorningBand from './MorningBand.svelte'
+  import { concerned, morning } from '../morning.svelte'
   import Flag from './Flag.svelte'
   import GreenhouseSwitcher from './GreenhouseSwitcher.svelte'
   import MonthView from './MonthView.svelte'
@@ -57,6 +59,15 @@
     return count(plan.today.length, 'for today') + (waiting ? `, ${waiting} waiting for you.` : '.')
   })
   let moved = $derived(planner.moved && topics.byId(planner.moved.id))
+  let ids = $derived(concerned(plan.today, topics.visible, planner.today))
+  // The start of the day, once the topics are there.
+  $effect(() => {
+    if (topics.loaded && planner.zoom === 'day' && ids.length) {
+      const day = planner.today
+      const list = ids
+      queueMicrotask(() => morning.start(day, list))
+    }
+  })
   const open = (t: TopicView, minutes?: boolean) => onopen(t.id, minutes)
 </script>
 
@@ -74,10 +85,16 @@
     {#if planner.zoom === 'month'}
       <p class="summary">A plant is the next time you work on it. <Flag label="A flag is a deadline." /></p>
     {:else}
-      <p class="summary">{summary}</p>
+      <p class="summary">
+        <span>{summary}</span>
+        {#if planner.zoom === 'day' && ids.length}
+          <button class="focus-button" onclick={() => morning.suggest(planner.today, ids)} disabled={morning.choosing} title="Claude suggests the topic to tackle now">Focus</button>
+        {/if}
+      </p>
     {/if}
 
     {#if planner.zoom === 'day'}
+      <MorningBand day={planner.today} {ids} onopen={open} />
       <DayView {plan} onopen={open} />
     {:else if planner.zoom === 'week'}
       <WeekView {plan} onopen={open} />
@@ -128,6 +145,8 @@
   h1 { margin: 4px 0 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
   .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 22px; margin: 5px 0 10px; font-size: 15px; color: var(--text-soft); }
   .summary :global(.flag) { font-size: inherit; }
+  .focus-button { padding: 2px 12px; border-radius: 999px; border: 1px solid var(--leaf); background: none; color: var(--text); font-size: 14px; font-weight: 600; }
+  .focus-button:hover { background: var(--leaf-soft); }
   footer { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; margin-top: 12px; }
   .plant { flex: 1 1 260px; min-width: 0; }
   .plant :global(input) { padding: 8px 12px; border: 2px solid var(--leaf); border-radius: 10px; font-size: 15px; }

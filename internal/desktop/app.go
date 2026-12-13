@@ -27,6 +27,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/hooks"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/minutes"
+	"github.com/edouardpagnier/greenhouse/internal/morning"
 	"github.com/edouardpagnier/greenhouse/internal/paths"
 	"github.com/edouardpagnier/greenhouse/internal/remind"
 	"github.com/edouardpagnier/greenhouse/internal/session"
@@ -216,6 +217,9 @@ func Run(assets fs.FS) error {
 	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer}
 	meetings := &MeetingService{garden: g, recorder: recorder, transcriber: transcriber, minutes: writer, pub: pub}
 	terminals := &TerminalService{sessions: sessions, talk: talk}
+	start := &MorningService{topics: topics, morning: &morning.Service{
+		Writer: &morning.Claude{Launcher: launcher, Dir: p.RunDir()}, Settings: st, Clock: clock.Real{},
+	}}
 	dictation := &DictationService{dictation: &meeting.Dictation{Audio: capture.Audio{}}, transcriber: transcriber}
 	appSvc := &AppService{}
 	settings := &SettingsService{garden: g, log: logger}
@@ -236,6 +240,7 @@ func Run(assets fs.FS) error {
 			application.NewService(&MinutesService{store: st, writer: writer, pub: pub}),
 			application.NewService(dictation),
 			application.NewService(&FilesService{files: kept}),
+			application.NewService(start),
 			application.NewService(&TranscriptService{recorder: recorder, transcriber: transcriber}),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},

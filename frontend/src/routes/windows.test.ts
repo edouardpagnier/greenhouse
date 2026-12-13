@@ -27,6 +27,11 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
       Transcribe: vi.fn(async () => {}), Cancel: vi.fn(async () => {}), Transcript: vi.fn(), Save: vi.fn(async () => {}),
     },
     SettingsService: { Get: vi.fn(), Status: vi.fn(), Save: vi.fn(), Defaults: vi.fn(), SetOpenAtLogin: vi.fn() },
+    MorningService: {
+      Today: vi.fn(async (_: string[]): Promise<unknown> => ({ day: '', greeting: '', lines: [], focus: null, closed: false })),
+      Close: vi.fn(async () => {}),
+      Focus: vi.fn(async (_: string[], __: string[]): Promise<unknown> => ({ topicId: 'b', why: 'It is quick.' })),
+    },
   },
 }))
 vi.mock('../lib/api', () => ({
@@ -54,6 +59,7 @@ import { meeting } from '../lib/meeting.svelte'
 import { addDays, currentDay } from '../lib/calendar'
 import { planner } from '../lib/planner.svelte'
 import { topics } from '../lib/topics.svelte'
+import { morning } from '../lib/morning.svelte'
 
 const topic: TopicView = {
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
@@ -758,7 +764,7 @@ it('deals with the topics of the day', async () => {
     { ...topic, id: 'c', title: 'Orion', minutesReady: true, bud: true }, { ...topic, id: 'd', title: 'Taxes', horizon: 'month' },
   ])
   await open(Main)
-  const summary = () => document.querySelector('.summary')!.textContent
+  const summary = () => document.querySelector('.summary span')!.textContent
   expect(summary()).toBe('3 topics for today, 2 waiting for you.')
   expect(row('Fix the DNS')!.textContent).toMatch(/Claude has a question.*was due 1 Jan/)
   expect(row('Call the bank')!.textContent).toContain('Left from an earlier day')
@@ -908,4 +914,52 @@ it('leaves alone the greenhouses that are off today', async () => {
   expect(section('Day off').textContent).toContain('Report')
   await click('Work')
   expect(row('Report')).toBeDefined()
+})
+
+it('starts the day with what Claude noticed, and the topic to tackle now', async () => {
+  const day = currentDay()
+  backend.MorningService.Today.mockResolvedValue({
+    day, greeting: 'A short day.', closed: false,
+    lines: [{ topicId: 'a', text: 'Claude has a <b>question</b> on the DNS.' }, { topicId: 'gone', text: 'A topic since harvested.' }],
+    focus: { topicId: 'c', why: 'Its minutes are ready.' },
+  })
+  growing([
+    { ...topic, claudeState: 'waiting_input', bud: true }, { ...topic, id: 'b', title: 'Call the bank' },
+    { ...topic, id: 'c', title: 'Orion', minutesReady: true, bud: true, horizon: 'week', next: addDays(day, 3) }, { ...topic, id: 'd', title: 'Taxes', horizon: 'month' },
+  ])
+  await open(Main)
+  morning.reset() // as on a new day: the topics are those of this test
+  backend.MorningService.Today.mockClear()
+  listeners.get('topics')!({})
+  await settle()
+  await settle()
+  const ids = backend.MorningService.Today.mock.calls[0][0]
+  expect([...ids].sort()).toEqual(['a', 'b', 'c']) // the day, and what waits for the user
+  const band = section('Your day')
+  expect(band.querySelector('.greeting')!.textContent).toBe('A short day.')
+  expect([...band.querySelectorAll('.line')].map((l) => l.textContent)).toEqual(['Claude has a <b>question</b> on the DNS.']) // plain text
+  expect(band.querySelector('.focus .title')!.textContent).toBe('Orion')
+  await click('Something else')
+  await settle()
+  expect(backend.MorningService.Focus).toHaveBeenLastCalledWith(ids, ['c'])
+  expect(section('Your day').querySelector('.focus .title')!.textContent).toBe('Call the bank')
+  ;[...band.querySelectorAll<HTMLButtonElement>('.line')][0].click()
+  await settle()
+  expect(find('Start Claude')).toBeDefined()
+  await click('‹ Today')
+  expect(backend.MorningService.Today).toHaveBeenCalledTimes(1) // once a day
+  section('Your day').querySelector<HTMLButtonElement>('[aria-label="Close the start of the day"]')!.click()
+  await settle()
+  expect(backend.MorningService.Close).toHaveBeenCalled()
+  expect(document.querySelector('.band .greeting')).toBeNull()
+  expect(section('Your day').querySelector('.focus .title')!.textContent).toBe('Call the bank') // asked for: it stays
+  await click('Not now')
+  expect(document.querySelector('[aria-label="Your day"]')).toBeNull()
+  // The button asks again.
+  await click('Focus')
+  await settle()
+  expect(backend.MorningService.Focus).toHaveBeenLastCalledWith(ids, ['c'])
+  expect(section('Your day').querySelector('.focus .title')!.textContent).toBe('Call the bank')
+  morning.reset()
+  backend.MorningService.Today.mockResolvedValue({ day: '', greeting: '', lines: [], focus: null, closed: false })
 })

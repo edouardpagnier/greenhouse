@@ -110,6 +110,13 @@ A session knows its topic from the start: title, due date, notes and the minutes
 of its meetings. It is also told when they change. They go to Anthropic with the
 conversation, and stay in Claude Code's history. The settings can turn this off.
 
+## Start of the day
+
+In the morning, the Day screen opens with a few lines from Claude: what it finished, what
+asks for you, minutes to read, what is due or left aside. *Focus*, next to the summary of
+the day, asks Claude for the one topic to tackle now; *Something else* asks for another.
+Claude gets the titles of the topics and what each waits for, never their notes.
+
 ## Files of a topic
 
 The *Files* tab of a topic keeps the documents Claude made or presented there, from every

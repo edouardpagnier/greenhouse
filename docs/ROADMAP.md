@@ -29,7 +29,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 19 | The session as a conversation | **Done**, with push to talk, documents, images and permission buttons |
 | 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | **Done** |
 | 21 | Files of a topic: kept from every session, in a tab of the topic | **Done** |
-| 22 | Start of the day: what changed overnight, and the topic to tackle now | Planned |
+| 22 | Start of the day: what changed overnight, and the topic to tackle now | **Done** |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -602,7 +602,7 @@ Part 2: permissions (done):
   - A process of the session holds the token and could show a card of its own; what it
     gets back is only the user's answer to that card.
 
-## Steps 20 to 22 (asked for; 20 and 21 done)
+## Steps 20 to 22 (done)
 
 ### Step 20: greenhouse of a topic (done)
 
@@ -649,7 +649,7 @@ Part 2: permissions (done):
     it.
   - The paths of the topic's files go to Anthropic with the briefing, as the notes do.
 
-### Step 22: start of the day
+### Step 22: start of the day (done)
 
 - The morning return to the Day screen (step 17) only shows the usual screen: the start of
   the day does not stand out.
@@ -660,10 +660,22 @@ Part 2: permissions (done):
 - Focus, in the band and as a button on the Day screen: Claude, given the day (topics
   planned, due dates, what is late, meetings, what each topic is waiting for), suggests one
   topic to tackle now, and why, in a sentence or two; one click opens it.
-- To decide: whether the band's lines are written by Claude or put together by the app
-  (faster, nothing sent); whether focus may suggest another topic when the user says no;
-  whether it runs on a short one-off call like the minutes, rather than in a topic's
-  session. Not to be confused with the quiet hours of the reminders (step 5).
+- Not to be confused with the quiet hours of the reminders (step 5).
+- Decided and done:
+  - Claude writes the band, and chooses for Focus, in a short one-off call like the minutes
+    (`internal/morning`): no tool, none of the user's settings, nothing saved. About 5 s.
+  - It is told the topics of the day and those that wait for the user (Claude, minutes, due
+    within two days or late): title, greenhouse, what each waits for, planned and due days,
+    last worked on. Never the notes, minutes or files.
+  - The band is written once a day, the first time the Day screen shows after 4:00, and kept
+    in the settings; a failure is tried again with *Try again*. Closed, it stays away until
+    the next day. What Claude writes shows as plain text; topics it names that do not exist
+    are dropped.
+  - Focus, a button next to the summary of the day, and in the band: *Open*, *Something
+    else* (asks again without the topics refused today) and *Not now*.
+- **Trade-off**: the titles of the day's topics and of the greenhouses go to Anthropic each
+  morning and at each Focus, with the user's Claude Code; no setting turns it off yet,
+  besides not using the Day screen.
 
 ## Decisions
 
