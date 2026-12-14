@@ -85,7 +85,7 @@ func relay(ctx context.Context, page int, p Payload, getenv func(string) string)
 	if err != nil || port == 0 || token == "" || !domain.IsID(topicID) {
 		return nil // not started by Greenhouse
 	}
-	p.TopicID, p.Page = topicID, page
+	p.TopicID, p.SessionID, p.Page = topicID, getenv(claude.EnvSessionID), page
 	if !p.asks() {
 		p.ToolName, p.ToolInput = "", nil
 	}

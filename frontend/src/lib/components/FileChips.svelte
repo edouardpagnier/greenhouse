@@ -3,7 +3,7 @@
 <script lang="ts">
   import { TerminalService, type ConversationFile } from '../api'
 
-  let { topicId, files, onproblem }: { topicId: string; files: ConversationFile[]; onproblem: (text: string) => void } = $props()
+  let { sessionId, files, onproblem }: { sessionId: string; files: ConversationFile[]; onproblem: (text: string) => void } = $props()
 
   const colours: Record<string, string> = {
     pdf: '#ff8f85', doc: '#8db6ff', sheet: '#7fd6a0', slides: '#ffb86b', image: '#d3a6ff', text: '#b8c9be', web: '#7fd3ea', media: '#ff9cc4',
@@ -15,7 +15,7 @@
 
   async function open(f: ConversationFile, reveal: boolean) {
     try {
-      await TerminalService.OpenFile(topicId, f.path, reveal)
+      await TerminalService.OpenFile(sessionId, f.path, reveal)
     } catch (e) {
       onproblem(`${f.name} could not be opened: ${String(e)}`)
     }

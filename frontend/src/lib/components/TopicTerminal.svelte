@@ -5,7 +5,7 @@
   const key = 'greenhouse.claude'
   /** What the user prefers to see, for every topic. */
   const pane = $state({ terminal: globalThis.localStorage?.getItem(key) === 'terminal' })
-  /** Messages not sent yet, by topic. */
+  /** Messages not sent yet, by session. */
   const drafts = $state<Record<string, string>>({})
 </script>
 
@@ -16,11 +16,17 @@
   import Conversation from './Conversation.svelte'
 
   let {
-    topicId, hasSession, claudeState = 'none', helpers = 0, folder,
-  }: { topicId: string; hasSession: boolean; claudeState?: TopicView['claudeState']; helpers?: number; folder?: Snippet } = $props()
+    sessionId, hasSession, claudeState = 'none', helpers = 0, folder, tabs, onadd,
+  }: {
+    sessionId: string; hasSession: boolean; claudeState?: TopicView['claudeState']; helpers?: number; folder?: Snippet
+    /** The topic's sessions, when it has several. */
+    tabs?: Snippet
+    /** Opens one more session in the topic. */
+    onadd?: () => void
+  } = $props()
 
   let container: HTMLDivElement
-  let term = $derived(terminals.get(topicId))
+  let term = $derived(terminals.get(sessionId))
 
   $effect(() => {
     const t = term
@@ -40,7 +46,7 @@
   // trust a folder, are answered in the terminal.
   let slow = $state(false)
   $effect(() => {
-    void topicId
+    void sessionId
     slow = false
     if (!term.running || claudeState !== 'none') return
     const timer = setTimeout(() => (slow = true), 4000)
@@ -51,7 +57,7 @@
   let permissions = $state(0)
   let late = $state(false)
   $effect(() => {
-    void topicId
+    void sessionId
     late = false
     if (claudeState !== 'waiting_input') return
     const timer = setTimeout(() => (late = true), 900)
@@ -64,13 +70,13 @@
   let neededBy = ''
   $effect.pre(() => {
     if (asked) needed = true
-    else if (!term.running || term.atPrompt || neededBy !== topicId || permissions > 0) needed = false
-    neededBy = topicId
+    else if (!term.running || term.atPrompt || neededBy !== sessionId || permissions > 0) needed = false
+    neededBy = sessionId
   })
   /** What the user chose to see while the terminal is needed, or for a command. */
   let chosen = $state<'terminal' | 'conversation'>()
   $effect(() => {
-    void topicId
+    void sessionId
     void needed
     chosen = undefined
   })
@@ -98,7 +104,7 @@
 
   let asking = $state(false)
   $effect(() => {
-    void topicId
+    void sessionId
     void term.running
     asking = false
   })
@@ -111,7 +117,7 @@
     <p>The session ended{term.exitCode > 0 && term.exitCode !== 129 ? ` (exit ${term.exitCode})` : ''}. The conversation is kept.</p>
   {/if}
   {#if asking}
-    <p class="ask">Start a new conversation? The topic lets go of the previous one. The files Claude made stay.</p>
+    <p class="ask">Start a new conversation here? This session lets go of the previous one. The files Claude made stay.</p>
     <div class="choices">
       <button class="primary" onclick={() => term.startNew()} disabled={term.busy}>{term.busy ? 'Starting…' : 'Start fresh'}</button>
       <button class="second" onclick={() => (asking = false)} disabled={term.busy}>Cancel</button>
@@ -132,6 +138,7 @@
 <div class="terminal">
   <div class="bar">
     <h2>Claude</h2>
+    {#if onadd}<button class="add" onclick={onadd} aria-label="New session" title="Open another Claude session in this topic, next to this one">+</button>{/if}
     <div class="folder">{@render folder?.()}</div>
     {#if needed && terminal}<button class="primary answer" onclick={answer} title="Type in the terminal">Answer Claude</button>{/if}
     <div class="switch" role="group" aria-label="Show">
@@ -142,9 +149,10 @@
       <button class="end" onclick={() => term.stop()} disabled={term.busy} title="End the Claude Code process. The conversation can be resumed.">End session</button>
     {/if}
   </div>
+  {@render tabs?.()}
   <div class="screen">
     <div class="host" bind:this={container}></div>
-    <Conversation {topicId} {term} {claudeState} {helpers} {drafts} onterminal={answer} hidden={terminal} bind:asking={permissions}>{@render start()}</Conversation>
+    <Conversation {sessionId} {term} {claudeState} {helpers} {drafts} onterminal={answer} hidden={terminal} bind:asking={permissions}>{@render start()}</Conversation>
     {#if terminal && !term.running}
       <div class="overlay">{@render start()}</div>
     {/if}
@@ -156,6 +164,7 @@
   .bar { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 16px 6px 20px; }
   h2 { margin: 0; font-size: 17px; font-weight: 600; }
   .folder { flex: 1; min-width: 0; display: flex; }
+  .bar > .add { padding: 1px 9px; font-size: 16px; line-height: 1.2; margin-left: -6px; }
   .bar > button:not(.primary) { background: var(--cell); border-color: transparent; color: inherit; }
   .bar > button:not(.primary):hover { background: var(--cell-hover); }
   .switch { background: var(--cell); display: flex; gap: 2px; padding: 2px; border-radius: 9px; }

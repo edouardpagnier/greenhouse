@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -93,12 +94,12 @@ func Run(assets fs.FS) error {
 	claudeDir := claude.ConfigDir(os.Environ())
 	home, _ := os.UserHomeDir()
 	talk := &conversation.Service{
-		Session: func(ctx context.Context, topicID string) (string, error) {
-			t, err := g.Get(ctx, topicID)
-			if err != nil || t.ClaudeSessionID == nil {
-				return "", err
+		Session: func(ctx context.Context, sessionID string) (string, error) {
+			ss, err := st.Session(ctx, sessionID)
+			if errors.Is(err, store.ErrNoSession) {
+				return "", nil
 			}
-			return *t.ClaudeSessionID, nil
+			return ss.ClaudeSessionID, err
 		},
 		File: func(id string) string { return claude.TranscriptFile(claudeDir, id) },
 		Home: home,
@@ -111,7 +112,13 @@ func Run(assets fs.FS) error {
 			}
 		},
 	}
-	talk.Made = kept.Made
+	talk.Made = func(sessionID string, made []conversation.Made) {
+		go func() { // it must not wait
+			if ss, err := st.Session(context.Background(), sessionID); err == nil {
+				kept.Made(ss.TopicID, made)
+			}
+		}()
+	}
 	minutesTools := &minutes.Tools{Store: st, Changed: func(meetingID string) {
 		if shell != nil {
 			shell.app.Event.Emit(EventMinutesEdited, meetingID)
@@ -120,16 +127,30 @@ func Run(assets fs.FS) error {
 	talk.Describe = func(ctx context.Context, topicID string, p domain.Permission) (conversation.Ask, bool) {
 		return describeMinutes(ctx, minutesTools, topicID, p)
 	}
-	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers) {
+	// A session is reached only through its topic's token.
+	ours := func(topicID, sessionID string) bool { return sessions != nil && sessions.TopicOf(sessionID) == topicID }
+	hookServer, err := hooks.Listen(func(ctx context.Context, topicID, sessionID string, in domain.ClaudeInput, h domain.Helpers) {
+		if !ours(topicID, sessionID) {
+			return
+		}
 		if in == domain.InputPrompt || in == domain.InputSessionStart {
-			talk.Quiet(topicID)
+			talk.Quiet(sessionID)
 		}
 		if in == domain.InputStop {
 			// What Claude made is kept even when nobody looks at the topic.
-			go func() { _ = talk.Refresh(context.WithoutCancel(ctx), topicID) }()
+			go func() { _ = talk.Refresh(context.WithoutCancel(ctx), sessionID) }()
 		}
-		sessions.HookEvent(ctx, topicID, in, h)
-	}, talk.Writing, talk.Ask, minutesTools, brief, logger)
+		sessions.HookEvent(ctx, topicID, sessionID, in, h)
+	}, func(topicID, sessionID string, t domain.LiveText) {
+		if ours(topicID, sessionID) {
+			talk.Writing(sessionID, t)
+		}
+	}, func(ctx context.Context, topicID, sessionID string, p domain.Permission, asked func()) string {
+		if !ours(topicID, sessionID) {
+			return ""
+		}
+		return talk.Ask(ctx, topicID, sessionID, p, asked)
+	}, minutesTools, brief, logger)
 	if err != nil {
 		return err
 	}
@@ -143,7 +164,7 @@ func Run(assets fs.FS) error {
 	terms := term.NewManager(scrollbackBytes, term.Callbacks{
 		Output: func(key string, offset int64, data []byte) {
 			if shell != nil {
-				shell.app.Event.Emit(EventTermData, TermData{TopicID: key, Offset: offset, Data: data})
+				shell.app.Event.Emit(EventTermData, TermData{SessionID: key, Offset: offset, Data: data})
 			}
 		},
 		Exit: func(key string, code int) {
@@ -151,7 +172,7 @@ func Run(assets fs.FS) error {
 			talk.Quiet(key)
 			go func() { _ = talk.Refresh(ctx, key) }()
 			if shell != nil {
-				shell.app.Event.Emit(EventTermExit, TermExit{TopicID: key, Code: code})
+				shell.app.Event.Emit(EventTermExit, TermExit{SessionID: key, Code: code})
 			}
 		},
 	}, logger)
@@ -222,9 +243,9 @@ func Run(assets fs.FS) error {
 	working, stopWorking := context.WithCancel(ctx)
 	var background sync.WaitGroup
 
-	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer}
+	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer, talk: talk}
 	meetings := &MeetingService{garden: g, recorder: recorder, transcriber: transcriber, minutes: writer, pub: pub}
-	terminals := &TerminalService{sessions: sessions, talk: talk}
+	terminals := &TerminalService{garden: g, sessions: sessions, talk: talk, transcript: func(id string) claude.Transcript { return claude.FindTranscript(claudeDir, id) }}
 	start := &MorningService{topics: topics, morning: &morning.Service{
 		Writer: &morning.Claude{Launcher: launcher, Dir: p.RunDir()}, Settings: st, Clock: clock.Real{},
 	}}

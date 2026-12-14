@@ -272,7 +272,7 @@ func TestPermissions(t *testing.T) {
 	answers := make(chan string, 2)
 	ask := func(tool, input string, agent bool) {
 		go func() {
-			answers <- f.Ask(ctx, f.topic, domain.Permission{Tool: tool, Input: json.RawMessage(input), Agent: agent}, func() {})
+			answers <- f.Ask(ctx, f.topic, f.topic, domain.Permission{Tool: tool, Input: json.RawMessage(input), Agent: agent}, func() {})
 		}()
 	}
 	shown := func(n int) []Ask {
@@ -316,7 +316,7 @@ func TestPermissions(t *testing.T) {
 	}
 	shown(0)
 	for _, input := range []string{`{"questions":[]}`, `not json`} {
-		if d := f.Ask(context.Background(), f.topic, domain.Permission{Tool: "Bash", Input: json.RawMessage(input)}, func() { t.Error("shown") }); d != "" {
+		if d := f.Ask(context.Background(), f.topic, f.topic, domain.Permission{Tool: "Bash", Input: json.RawMessage(input)}, func() { t.Error("shown") }); d != "" {
 			t.Error(d)
 		}
 	}

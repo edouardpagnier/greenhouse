@@ -45,10 +45,10 @@ type pending struct {
 // ErrAnswered means that the permission was answered, or is no longer asked.
 var ErrAnswered = errors.New("Claude no longer asks this")
 
-// Ask shows a permission in the topic's conversation and waits for the user's
+// Ask shows a permission in the session's conversation and waits for the user's
 // answer: "allow", "deny", or "" when the context ends first, which happens
 // when the user answers in the terminal.
-func (s *Service) Ask(ctx context.Context, topicID string, p domain.Permission, asked func()) string {
+func (s *Service) Ask(ctx context.Context, topicID, sessionID string, p domain.Permission, asked func()) string {
 	a, ok := Ask{}, false
 	if s.Describe != nil {
 		a, ok = s.Describe(ctx, topicID, p)
@@ -64,12 +64,12 @@ func (s *Service) Ask(ctx context.Context, topicID string, p domain.Permission, 
 	a.ID = hex.EncodeToString(b)
 	w := &pending{Ask: a, answer: make(chan string, 1)}
 	s.mu.Lock()
-	t := s.topic(topicID)
+	t := s.topic(sessionID)
 	t.asks = append(t.asks, w)
 	s.changed(t)
 	s.mu.Unlock()
 	asked()
-	defer s.forget(topicID, a.ID)
+	defer s.forget(sessionID, a.ID)
 	select {
 	case d := <-w.answer:
 		return d
@@ -78,11 +78,11 @@ func (s *Service) Ask(ctx context.Context, topicID string, p domain.Permission, 
 	}
 }
 
-// Decide answers a permission that the topic's conversation shows.
-func (s *Service) Decide(topicID, id string, allow bool) error {
+// Decide answers a permission that the session's conversation shows.
+func (s *Service) Decide(sessionID, id string, allow bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.topic(topicID)
+	t := s.topic(sessionID)
 	for _, w := range t.asks {
 		if w.ID == id {
 			d := "deny"
@@ -100,10 +100,10 @@ func (s *Service) Decide(topicID, id string, allow bool) error {
 	return ErrAnswered
 }
 
-func (s *Service) forget(topicID, id string) {
+func (s *Service) forget(sessionID, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.topic(topicID)
+	t := s.topic(sessionID)
 	for i, w := range t.asks {
 		if w.ID == id {
 			t.asks = append(t.asks[:i], t.asks[i+1:]...)

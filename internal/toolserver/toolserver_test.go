@@ -25,7 +25,7 @@ func (f *fakeTools) Call(_ context.Context, topicID, name string, args json.RawM
 
 func TestServe(t *testing.T) {
 	tools := &fakeTools{}
-	s, err := hooks.Listen(func(context.Context, string, domain.ClaudeInput, domain.Helpers) {}, nil, nil, tools, nil, nil)
+	s, err := hooks.Listen(func(context.Context, string, string, domain.ClaudeInput, domain.Helpers) {}, nil, nil, tools, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

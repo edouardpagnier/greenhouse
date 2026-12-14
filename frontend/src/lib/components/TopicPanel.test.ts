@@ -4,10 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDays, currentDay } from '../calendar'
 import type { TopicView } from '../api'
 
-const { service, startNew, focus, say, talk, dictation, openFile, decide, filesService, listeners } = vi.hoisted(() => ({
+const { service, startNew, start, focus, say, talk, dictation, openFile, decide, filesService, listeners, tabs } = vi.hoisted(() => ({
   listeners: new Map<string, (ev: { data: string }) => void>(),
   filesService: { List: vi.fn(async (_: string): Promise<unknown[]> => []), Open: vi.fn(async () => {}), Remove: vi.fn(async () => {}), Image: vi.fn(async () => 'data:image/png;base64,AA==') },
   startNew: vi.fn(),
+  start: vi.fn(),
+  tabs: { Sessions: vi.fn(async (_: string): Promise<unknown[]> => []), Add: vi.fn(async (_: string) => 's3'), Close: vi.fn(async (_: string) => {}) },
   focus: vi.fn(),
   decide: vi.fn(async () => {}),
   openFile: vi.fn(async () => {}),
@@ -19,12 +21,12 @@ const { service, startNew, focus, say, talk, dictation, openFile, decide, filesS
   },
 }))
 vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() }, Events: { On: (name: string, f: (ev: { data: string }) => void) => { listeners.set(name, f); return () => listeners.delete(name) } } }))
-vi.mock('../api', () => ({ FilesService: filesService, DictationService: dictation, TerminalService: { Conversation: async () => talk, OpenFile: openFile, Decide: decide, Image: async () => 'data:image/png;base64,AA==' }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
+vi.mock('../api', () => ({ FilesService: filesService, DictationService: dictation, TerminalService: { ...tabs, Conversation: async () => ({ ...talk }), OpenFile: openFile, Decide: decide, Image: async () => 'data:image/png;base64,AA==' }, TopicService: service, MeetingService: { List: async () => [] }, TranscriptService: {}, MinutesService: {} }))
 // xterm.js needs a real browser.
 vi.mock('../terminals.svelte', () => {
   const terminal = {
     atPrompt: true, running: false, started: false, exitCode: 0, busy: false, error: '', element: document.createElement('div'),
-    mount() {}, fit() {}, focus, sync: async () => {}, start: vi.fn(), startNew, stop: vi.fn(), say, interrupt: vi.fn(() => true),
+    mount() {}, fit() {}, focus, sync: async () => {}, start, startNew, stop: vi.fn(), say, interrupt: vi.fn(() => true),
   }
   return { terminals: { get: () => terminal } }
 })
@@ -34,9 +36,12 @@ import Harness from './TopicPanel.harness.svelte'
 
 const topic = (p: Partial<TopicView>): TopicView => ({
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
-  hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
+  sessions: [], lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
   greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false,
-  size: 'sprout', vigor: 1, wilting: false, ...p,
+  size: 'sprout', vigor: 1, wilting: false,
+  // A topic whose Claude works has a session.
+  ...(p.claudeState && p.claudeState !== 'none' && !p.sessions ? { sessions: [{ id: p.id ?? 'a', claudeState: p.claudeState, helpers: p.helpers ?? 0 }] } : {}),
+  ...p,
 })
 
 let panel: ReturnType<typeof open> | undefined
@@ -77,7 +82,7 @@ it('opens on a topic, with its Claude session', () => {
 it('resumes the conversation or starts a new one, after a question', () => {
   panel = open(topic({}))
   expect(button('New session…')).toBeUndefined() // nothing to leave
-  panel.show(topic({ id: 'b', hasSession: true }))
+  panel.show(topic({ id: 'b', sessions: [{ id: 'b', claudeState: 'none', helpers: 0 }] }))
   flushSync()
   expect(button('Resume Claude session')).toBeDefined()
   click('New session…')
@@ -98,7 +103,7 @@ it('shows the conversation, and never what Claude writes as a page', async () =>
   const term = terminals.get('a')
   term.atPrompt = true
   term.running = true
-  panel = open(topic({ claudeState: 'running', helpers: 2 }))
+  panel = open(topic({ claudeState: 'running', helpers: 2, sessions: [{ id: 'a', claudeState: 'running', helpers: 2 }] }))
   await settle()
   const list = document.querySelector('.talk')!
   expect(list.querySelector('.you')?.textContent).toBe('Why <b>?')
@@ -206,7 +211,7 @@ it('switches to another topic', () => {
   panel = open(topic({}))
   choose('pick')
   expect(next()).toBeNull()
-  panel.show(topic({ id: 'b', title: 'Taxes', hasSession: true }))
+  panel.show(topic({ id: 'b', title: 'Taxes', sessions: [{ id: 'b', claudeState: 'none', helpers: 0 }] }))
   flushSync()
   expect(title()).toBe('Taxes')
   expect(button('Resume Claude session')).toBeDefined()
@@ -307,4 +312,34 @@ it('keeps the files of the topic in a tab', async () => {
   await settle()
   expect(document.querySelectorAll('.files li').length).toBe(2)
   filesService.List.mockResolvedValue([])
+})
+
+it('shows the sessions of a topic in tabs', async () => {
+  tabs.Sessions.mockResolvedValue([{ id: 'a', title: 'Check the records', resumable: true }, { id: 's2', title: '', resumable: false }])
+  const two = [{ id: 'a', claudeState: 'idle', helpers: 0 }, { id: 's2', claudeState: 'waiting_input', helpers: 0 }]
+  panel = open(topic({ claudeState: 'waiting_input', sessions: two }))
+  await settle()
+  const tab = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Sessions"] [role=tab]')]
+  expect(tab().map((t) => t.textContent?.trim())).toEqual(['Check the records', 'Session 2'])
+  expect(tab()[0].getAttribute('aria-selected')).toBe('true')
+  expect(tab()[1].querySelector('.dot.waiting_input')).not.toBeNull()
+  tab()[1].click()
+  flushSync()
+  expect(tab()[1].getAttribute('aria-selected')).toBe('true')
+  // Claude waits there: closing asks first.
+  document.querySelector<HTMLButtonElement>('[aria-label="Close Session 2"]')!.click()
+  flushSync()
+  expect(tabs.Close).not.toHaveBeenCalled()
+  click('Close')
+  await settle()
+  expect(tabs.Close).toHaveBeenCalledWith('s2')
+  // One more, started at once.
+  document.querySelector<HTMLButtonElement>('[aria-label="New session"]')!.click()
+  await settle()
+  expect(tabs.Add).toHaveBeenCalledWith('a')
+  expect(start).toHaveBeenCalledOnce()
+  // A topic with one session has no tabs.
+  panel.show(topic({ id: 'b', sessions: [] }))
+  flushSync()
+  expect(tab()).toEqual([])
 })

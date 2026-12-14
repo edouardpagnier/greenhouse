@@ -66,6 +66,7 @@ func (f *fixture) plant(title string, h domain.Horizon, due string) string {
 }
 
 func (f *fixture) claude(id string, in domain.ClaudeInput) {
+	f.g.Session(context.Background(), id) // the topic's first session
 	f.g.ClaudeInput(context.Background(), id, in, false)
 }
 

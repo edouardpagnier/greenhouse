@@ -29,23 +29,24 @@ type got struct {
 
 type fakeBriefer struct{}
 
-func (fakeBriefer) Start(_ context.Context, id string, page int) string {
+func (fakeBriefer) Start(_ context.Context, id, _ string, page int) string {
 	return fmt.Sprintf("about %s, page %d", id, page)
 }
-func (fakeBriefer) Changes(context.Context, string) string { return "" }
+func (fakeBriefer) Changes(context.Context, string, string) string { return "" }
 
 var (
-	last domain.Helpers
-	text domain.LiveText
+	last        domain.Helpers
+	text        domain.LiveText
+	lastSession string
 )
 
 func listen(t *testing.T) (*Server, chan got) {
 	t.Helper()
 	ch := make(chan got, 10)
-	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput, h domain.Helpers) {
+	s, err := Listen(func(_ context.Context, id, session string, in domain.ClaudeInput, h domain.Helpers) {
 		ch <- got{id, in}
-		last = h
-	}, func(_ string, l domain.LiveText) { text = l }, nil, nil, fakeBriefer{}, nil)
+		last, lastSession = h, session
+	}, func(_, _ string, l domain.LiveText) { text = l }, nil, nil, fakeBriefer{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +94,26 @@ func TestRelayToServer(t *testing.T) {
 			if c.want != "" {
 				t.Errorf("%.80s: nothing received", c.stdin)
 			}
+		}
+	}
+}
+
+// A session tells which of the topic's it is; one started before has the
+// topic's id.
+func TestRelayTellsTheSession(t *testing.T) {
+	s, ch := listen(t)
+	env := envOf(s)
+	session := domain.NewID()
+	for _, c := range []struct{ env, want string }{{session, session}, {"", topic}, {"../x", topic}} {
+		Relay(nil, strings.NewReader(`{"hook_event_name":"Stop"}`), io.Discard, func(k string) string {
+			if k == claude.EnvSessionID {
+				return c.env
+			}
+			return env(k)
+		}, RelayTimeout)
+		<-ch
+		if lastSession != c.want {
+			t.Errorf("%q: %q", c.env, lastSession)
 		}
 	}
 }
@@ -303,8 +324,8 @@ func TestRelayWaitsForTheUsersAnswer(t *testing.T) {
 		states = make(chan domain.ClaudeInput, 10)
 		ended  = make(chan bool, 1)
 	)
-	s, err := Listen(func(_ context.Context, _ string, in domain.ClaudeInput, _ domain.Helpers) { states <- in }, nil,
-		func(ctx context.Context, _ string, p domain.Permission, shown func()) string {
+	s, err := Listen(func(_ context.Context, _, _ string, in domain.ClaudeInput, _ domain.Helpers) { states <- in }, nil,
+		func(ctx context.Context, _, _ string, p domain.Permission, shown func()) string {
 			asked = append(asked, p)
 			shown()
 			if answer == "wait" {

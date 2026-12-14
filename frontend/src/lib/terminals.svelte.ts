@@ -1,4 +1,4 @@
-// One xterm.js instance per topic, kept alive while the app runs so that
+// One xterm.js instance per Claude session (a topic may have several), kept alive while the app runs so that
 // switching topics is instant. Output streams in through Wails events; a
 // snapshot from the backend rebuilds a view after a reload.
 import { Terminal, type ITheme } from '@xterm/xterm'
@@ -31,7 +31,7 @@ const currentTheme = (): ITheme => {
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export class TopicTerminal {
-  readonly topicId: string
+  readonly sessionId: string
   readonly element: HTMLDivElement
   running = $state(false)
   /** A process ran (or runs) for this topic since the app started. */
@@ -53,8 +53,8 @@ export class TopicTerminal {
   #lastSize = ''
   #lookTimer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(topicId: string) {
-    this.topicId = topicId
+  constructor(sessionId: string) {
+    this.sessionId = sessionId
     this.element = document.createElement('div')
     this.element.className = 'xterm-host'
     this.#term = new Terminal({
@@ -75,13 +75,13 @@ export class TopicTerminal {
     })
     this.#term.loadAddon(this.#fit)
     this.#term.loadAddon(new WebLinksAddon((_e, uri) => void Browser.OpenURL(uri)))
-    this.#input = new InputQueue((text) => TerminalService.Input(this.topicId, text))
+    this.#input = new InputQueue((text) => TerminalService.Input(this.sessionId, text))
     this.#term.onData((d) => this.#input.push(d))
     this.#term.onWriteParsed(() => this.#look())
     this.#term.onBinary((d) => {
       const b = new Uint8Array(d.length)
       for (let i = 0; i < d.length; i++) b[i] = d.charCodeAt(i) & 0xff
-      void TerminalService.InputBinary(this.topicId, toBase64(b)).catch(() => {})
+      void TerminalService.InputBinary(this.sessionId, toBase64(b)).catch(() => {})
     })
     this.#term.attachCustomKeyEventHandler((e) => this.#onKey(e))
   }
@@ -107,7 +107,7 @@ export class TopicTerminal {
   async sync(): Promise<void> {
     if (this.#synced) return
     try {
-      this.#apply(await TerminalService.Attach(this.topicId))
+      this.#apply(await TerminalService.Attach(this.sessionId))
     } catch (e) {
       this.error = String(e)
     }
@@ -115,7 +115,7 @@ export class TopicTerminal {
 
   /** Starts or resumes the topic's Claude Code session. */
   async start(): Promise<void> {
-    return this.#open((cols, rows) => TerminalService.Open(this.topicId, cols, rows))
+    return this.#open((cols, rows) => TerminalService.Open(this.sessionId, cols, rows))
   }
 
   /** Starts a new conversation. The topic lets go of the previous one. */
@@ -124,7 +124,7 @@ export class TopicTerminal {
       // Output may come before the answer, and is numbered from 0 again: it waits.
       this.#synced = false
       try {
-        const st = await TerminalService.OpenNew(this.topicId, cols, rows)
+        const st = await TerminalService.OpenNew(this.sessionId, cols, rows)
         this.#term.reset()
         this.#have = 0
         return st
@@ -154,7 +154,7 @@ export class TopicTerminal {
   async stop(): Promise<void> {
     this.busy = true
     try {
-      await TerminalService.Stop(this.topicId)
+      await TerminalService.Stop(this.sessionId)
     } finally {
       this.busy = false
     }
@@ -231,7 +231,7 @@ export class TopicTerminal {
     this.#lastSize = size
     clearTimeout(this.#resizeTimer)
     this.#resizeTimer = setTimeout(() => {
-      if (this.running) void TerminalService.Resize(this.topicId, this.#term.cols, this.#term.rows).catch(() => {})
+      if (this.running) void TerminalService.Resize(this.sessionId, this.#term.cols, this.#term.rows).catch(() => {})
     }, 80)
   }
 
@@ -315,20 +315,20 @@ class Terminals {
   #entries = new Map<string, TopicTerminal>()
   #listening = false
 
-  get(topicId: string): TopicTerminal {
+  get(sessionId: string): TopicTerminal {
     this.#listen()
-    let t = this.#entries.get(topicId)
+    let t = this.#entries.get(sessionId)
     if (!t) {
-      t = new TopicTerminal(topicId)
-      this.#entries.set(topicId, t)
+      t = new TopicTerminal(sessionId)
+      this.#entries.set(sessionId, t)
     }
     return t
   }
 
-  /** Drops the views of topics that left the greenhouse. */
-  retain(topicIds: Set<string>): void {
+  /** Drops the views of sessions that were closed, or whose topic left the greenhouse. */
+  retain(sessionIds: Set<string>): void {
     for (const [id, t] of this.#entries) {
-      if (!topicIds.has(id)) {
+      if (!sessionIds.has(id)) {
         t.dispose()
         this.#entries.delete(id)
       }
@@ -338,11 +338,11 @@ class Terminals {
   #listen(): void {
     if (this.#listening) return
     this.#listening = true
-    Events.On(EVENT_TERM_DATA, (ev: { data: { topicId: string; offset: number; data: string | null } }) => {
-      this.#entries.get(ev.data.topicId)?.onData(ev.data.offset, ev.data.data)
+    Events.On(EVENT_TERM_DATA, (ev: { data: { sessionId: string; offset: number; data: string | null } }) => {
+      this.#entries.get(ev.data.sessionId)?.onData(ev.data.offset, ev.data.data)
     })
-    Events.On(EVENT_TERM_EXIT, (ev: { data: { topicId: string; code: number } }) => {
-      this.#entries.get(ev.data.topicId)?.onExit(ev.data.code)
+    Events.On(EVENT_TERM_EXIT, (ev: { data: { sessionId: string; code: number } }) => {
+      this.#entries.get(ev.data.sessionId)?.onExit(ev.data.code)
     })
     darkQuery.addEventListener('change', () => {
       for (const t of this.#entries.values()) t.setTheme(currentTheme())

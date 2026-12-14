@@ -8,8 +8,9 @@ type AppService struct {
 // OpenTopic shows the main window focused on a topic.
 func (s *AppService) OpenTopic(id string) { s.shell.OpenTopic(id) }
 
-// ShowingTopic tells which topic the main window displays ("" for none).
-func (s *AppService) ShowingTopic(id string) { s.shell.ShowTopic(id) }
+// ShowingTopic tells which topic, and which of its sessions, the main window
+// displays ("" for none).
+func (s *AppService) ShowingTopic(id, sessionID string) { s.shell.ShowTopic(id, sessionID) }
 
 // ShowMain brings the main window to the front.
 func (s *AppService) ShowMain() { s.shell.ShowMain() }

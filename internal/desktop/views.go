@@ -25,9 +25,12 @@ type TopicView struct {
 	// Folder is the chosen working directory, or "" for the scratch folder.
 	Folder string `json:"folder"`
 
+	// ClaudeState is the most pressing of the sessions'.
 	ClaudeState string `json:"claudeState"`
-	HasSession  bool   `json:"hasSession"`
-	// Helpers is how many subagents work for Claude.
+	// Sessions are the topic's Claude Code sessions, oldest first. The first
+	// one has the topic's id. It is empty before the first one starts.
+	Sessions []SessionView `json:"sessions"`
+	// Helpers is how many subagents work for Claude, in all sessions.
 	Helpers int `json:"helpers"`
 
 	LastUserActivityAt int64 `json:"lastUserActivityAt"`
@@ -77,7 +80,7 @@ func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
 		Next:               t.NextIn(now),
 		Late:               t.NextDate != nil && *t.NextDate < domain.Day(now),
 		ClaudeState:        string(t.ClaudeState),
-		HasSession:         t.ClaudeSessionStarted,
+		Sessions:           []SessionView{},
 		LastUserActivityAt: t.LastUserActivityAt.UnixMilli(),
 		LastClaudeEventAt:  ms(t.LastClaudeEventAt),
 		Status:             string(t.Status),
@@ -115,4 +118,12 @@ func ms(t *time.Time) int64 {
 		return 0
 	}
 	return t.UnixMilli()
+}
+
+// SessionView is one of a topic's Claude Code sessions, shown as a tab.
+type SessionView struct {
+	ID          string `json:"id"`
+	ClaudeState string `json:"claudeState"`
+	// Helpers is how many subagents work for Claude in this session.
+	Helpers int `json:"helpers"`
 }

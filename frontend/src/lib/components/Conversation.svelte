@@ -12,9 +12,9 @@
   import { isTalkKey, Talk } from '../talk.svelte'
 
   let {
-    topicId, term, claudeState, helpers, drafts, onterminal, children, hidden = false, asking = $bindable(0),
+    sessionId, term, claudeState, helpers, drafts, onterminal, children, hidden = false, asking = $bindable(0),
   }: {
-    topicId: string
+    sessionId: string
     term: TopicTerminal
     claudeState: TopicView['claudeState']
     helpers: number
@@ -39,15 +39,15 @@
   let atEnd = true
 
   const talk = new Talk((text) => {
-    const draft = (drafts[topicId] ?? '').trimEnd()
-    drafts[topicId] = draft ? `${draft} ${text}` : text
+    const draft = (drafts[sessionId] ?? '').trimEnd()
+    drafts[sessionId] = draft ? `${draft} ${text}` : text
     void tick().then(() => {
       field?.focus()
       field?.setSelectionRange(field.value.length, field.value.length)
     })
   })
   $effect(() => {
-    void topicId
+    void sessionId
     return () => talk.cancel()
   })
 
@@ -91,7 +91,7 @@
     answering = true
     problem = ''
     try {
-      await TerminalService.Decide(topicId, ask.id, allow)
+      await TerminalService.Decide(sessionId, ask.id, allow)
     } catch {
       problem = 'Claude no longer asks this: it was answered in the terminal.'
     } finally {
@@ -103,7 +103,7 @@
   const told = (v: ConversationView | undefined, text: string) => v?.items?.filter((i) => i.kind === 'you' && same(i.text, text)).length ?? 0
 
   $effect(() => {
-    const id = topicId
+    const id = sessionId
     let gone = false
     let asking = false
     view = undefined
@@ -137,7 +137,7 @@
   })
 
   $effect(() => {
-    void topicId
+    void sessionId
     // Not while the user types somewhere else, such as in the notes.
     const at = document.activeElement
     const elsewhere = at?.matches('input, textarea, select') && !term.element.contains(at)
@@ -150,7 +150,7 @@
   }
 
   async function send() {
-    const id = topicId
+    const id = sessionId
     const text = (drafts[id] ?? '').trim()
     if (!text || sending || waiting) return
     sending = true
@@ -159,7 +159,7 @@
     const ok = await term.say(text).catch(() => false)
     sending = false
     if (ok) drafts[id] = ''
-    if (id !== topicId) return
+    if (id !== sessionId) return
     if (!ok) {
       problem = 'Not sent: the terminal is showing something else, or already has some text.'
       return
@@ -200,8 +200,8 @@
       {:else}<p class="note">{item.text}</p>{/if}
       {@const images = shown[n]?.filter((f) => f.kind === 'image') ?? []}
       {@const documents = shown[n]?.filter((f) => f.kind !== 'image') ?? []}
-      {#if documents.length}<div class:mine={item.kind === 'you'}><FileChips {topicId} files={documents} onproblem={(t) => (problem = t)} /></div>{/if}
-      {#if images.length}<div class:mine={item.kind === 'you'}><Images {topicId} {images} onproblem={(t) => (problem = t)} onshown={toEnd} /></div>{/if}
+      {#if documents.length}<div class:mine={item.kind === 'you'}><FileChips {sessionId} files={documents} onproblem={(t) => (problem = t)} /></div>{/if}
+      {#if images.length}<div class:mine={item.kind === 'you'}><Images {sessionId} {images} onproblem={(t) => (problem = t)} onshown={toEnd} /></div>{/if}
     {/each}
     {#if sent}<p class="you pending">{sent.text}</p>{/if}
     {#if view?.live}<Markdown text={view.live} />{/if}
@@ -236,12 +236,12 @@
     {:else if talk.problem}<div class="status"><span>{talk.problem}</span><button onclick={() => (talk.problem = '')}>OK</button></div>{/if}
     {#if problem}<div class="status"><span>{problem}</span><button onclick={onterminal}>Show the terminal</button></div>{/if}
     <div class="write">
-      <textarea rows="1" bind:this={field} bind:value={drafts[topicId]} use:grow={drafts[topicId]} {onkeydown} aria-label="Write to Claude" placeholder="Write to Claude, or hold ⌥ Space to talk"></textarea>
+      <textarea rows="1" bind:this={field} bind:value={drafts[sessionId]} use:grow={drafts[sessionId]} {onkeydown} aria-label="Write to Claude" placeholder="Write to Claude, or hold ⌥ Space to talk"></textarea>
       <button class="mic" class:on={talk.state === 'listening'} aria-label="Hold to talk" title="Hold to talk (⌥ Space)" disabled={talk.state === 'transcribing'}
         onpointerdown={(e) => { e.preventDefault(); talk.start() }} onpointerup={() => void talk.stop()} onpointerleave={() => void talk.stop()}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" /></svg>
       </button>
-      <button class="primary" onclick={send} disabled={sending || waiting || !drafts[topicId]?.trim()}>{sending ? 'Sending…' : 'Send'}</button>
+      <button class="primary" onclick={send} disabled={sending || waiting || !drafts[sessionId]?.trim()}>{sending ? 'Sending…' : 'Send'}</button>
     </div>
   {:else}
     <div class="closed">{@render children()}</div>

@@ -21,8 +21,10 @@ import (
 // Environment variables passed to Claude Code (and so to its hooks).
 const (
 	EnvTopicID = "GREENHOUSE_TOPIC_ID"
-	EnvPort    = "GREENHOUSE_PORT"
-	EnvToken   = "GREENHOUSE_TOKEN"
+	// EnvSessionID is the session among the topic's.
+	EnvSessionID = "GREENHOUSE_SESSION_ID"
+	EnvPort      = "GREENHOUSE_PORT"
+	EnvToken     = "GREENHOUSE_TOKEN"
 )
 
 // Launch describes one Claude Code process.

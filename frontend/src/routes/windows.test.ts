@@ -63,7 +63,7 @@ import { morning } from '../lib/morning.svelte'
 
 const topic: TopicView = {
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
-  hasSession: false, lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
+  sessions: [], lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
   greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false,
   size: 'sprout', vigor: 1, wilting: false,
 }
@@ -169,10 +169,10 @@ it('opens a topic from the home screen and comes back', async () => {
   await open(Main)
   await openRow('Fix the DNS')
   expect(find('Start Claude')).toBeDefined()
-  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('a')
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('a', 'a')
   await click('‹ Today')
   expect(find('Start Claude')).toBeUndefined()
-  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('')
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('', '')
 })
 
 it('opens a topic, then the settings, on request of the backend', async () => {
@@ -184,7 +184,7 @@ it('opens a topic, then the settings, on request of the backend', async () => {
   await settle()
   expect(find('Restore defaults')).toBeDefined()
   // The topic is no longer on screen: Claude finishing there leaves a bud.
-  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('')
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('', '')
 })
 
 it('saves settings as they change', async () => {
@@ -873,7 +873,7 @@ it('zooms out, and moves plants from one day to another', async () => {
   await new Promise((r) => setTimeout(r, 5))
   section('Someday').querySelector('button')!.click() // a plain click opens
   await settle()
-  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('c')
+  expect(backend.AppService.ShowingTopic).toHaveBeenLastCalledWith('c', 'c')
   await click('‹ Month')
   await click('Today')
   expect(document.querySelector('.home.day')).not.toBeNull()

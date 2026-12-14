@@ -49,14 +49,21 @@ day. This can be turned off in the settings.
 
 ## Claude Code sessions
 
-Each topic has its own Claude Code session, run in a terminal inside the app:
+Each topic has its own Claude Code session, run in a terminal inside the app.
+The **+** next to *Claude* opens another one in the same topic, at the same time:
+each then has a tab, named after your first message in it, with a dot when
+Claude works, waits for you or finished there. A topic has at most 6.
+Closing a tab ends that session; Claude Code keeps the conversation in its own
+history. Every session gets the topic's briefing.
+
 
 - the first start runs `claude --session-id <uuid>` in the topic's folder
   (a folder you choose, or the topic's own scratch folder under
   `~/Library/Application Support/Greenhouse/scratch/<topic-id>/`);
 - later starts run `claude --resume <uuid>` in the same folder. Claude Code
   stores sessions per working directory, so changing a topic's folder starts a
-  new session. Once a session has ended, *New session…* also starts afresh;
+  new session for each tab. Once a session has ended, *New session…* also starts
+  afresh in its tab;
 - the process keeps running when you switch topics or close the window; *End
   session* stops it, and quitting Greenhouse hangs up every session;
 - `claude` and your `PATH` are resolved once from your login shell, so tools

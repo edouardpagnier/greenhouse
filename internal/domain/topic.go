@@ -73,11 +73,8 @@ type Topic struct {
 	// topic's own scratch folder.
 	Folder *string
 
-	ClaudeSessionID *string
-	// ClaudeSessionStarted is true once a session has been launched with
-	// --session-id, so later launches must use --resume.
-	ClaudeSessionStarted bool
-	ClaudeState          ClaudeState
+	// ClaudeState is the most pressing state of the topic's sessions.
+	ClaudeState ClaudeState
 
 	LastUserActivityAt time.Time
 	LastClaudeEventAt  *time.Time
@@ -134,4 +131,30 @@ func (t Topic) IsDormant(now time.Time) bool {
 // for an answer, or minutes to read).
 func (t Topic) HasBud() bool {
 	return t.ClaudeState == ClaudeDoneUnread || t.ClaudeState == ClaudeWaitingInput || t.MinutesUnread
+}
+
+// Session is one of the Claude Code sessions of a topic, shown as a tab. The
+// first one of a topic has the topic's id.
+type Session struct {
+	ID      string
+	TopicID string
+	// ClaudeSessionID is the id Claude Code knows the conversation by. It
+	// changes when the conversation starts again.
+	ClaudeSessionID string
+	ClaudeState     ClaudeState
+	CreatedAt       time.Time
+}
+
+// urgency orders states: the topic shows the most pressing of its sessions.
+var urgency = map[ClaudeState]int{ClaudeNone: 0, ClaudeIdle: 1, ClaudeRunning: 2, ClaudeDoneUnread: 3, ClaudeWaitingInput: 4}
+
+// TopicState is the state a topic shows for its sessions.
+func TopicState(sessions []Session) ClaudeState {
+	out := ClaudeNone
+	for _, s := range sessions {
+		if urgency[s.ClaudeState] > urgency[out] {
+			out = s.ClaudeState
+		}
+	}
+	return out
 }

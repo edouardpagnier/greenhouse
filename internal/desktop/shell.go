@@ -48,6 +48,7 @@ type Shell struct {
 
 	foregroundMu sync.Mutex
 	shownTopic   string // topic displayed in the main window, focused or not
+	shownSession string // and its session shown
 }
 
 func newShell(app *application.App, g *garden.Garden, sessions *session.Service, recorder *meeting.Recorder, log *slog.Logger) *Shell {
@@ -132,10 +133,14 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 	return s
 }
 
-// ShowTopic records which topic the main window displays ("" for none).
-func (s *Shell) ShowTopic(id string) {
+// ShowTopic records which topic, and which of its sessions, the main window
+// displays ("" for none).
+func (s *Shell) ShowTopic(id, sessionID string) {
+	if sessionID == "" {
+		sessionID = id
+	}
 	s.foregroundMu.Lock()
-	s.shownTopic = id
+	s.shownTopic, s.shownSession = id, sessionID
 	s.foregroundMu.Unlock()
 	s.refreshForeground()
 }
@@ -146,11 +151,11 @@ func (s *Shell) ShowTopic(id string) {
 func (s *Shell) refreshForeground() {
 	s.foregroundMu.Lock()
 	defer s.foregroundMu.Unlock()
-	id := ""
+	id, session := "", ""
 	if s.main.IsFocused() {
-		id = s.shownTopic
+		id, session = s.shownTopic, s.shownSession
 	}
-	s.sessions.SetForeground(context.Background(), id)
+	s.sessions.SetForeground(context.Background(), id, session)
 	if id != "" {
 		s.notifier.clear(id)
 	}

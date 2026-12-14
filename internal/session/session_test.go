@@ -114,6 +114,11 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
+func (f *fixture) claudeID(id string) string {
+	ss, _ := f.g.Session(context.Background(), id)
+	return ss.ClaudeSessionID
+}
+
 func TestOpenCreatesThenResumes(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
@@ -122,8 +127,7 @@ func TestOpenCreatesThenResumes(t *testing.T) {
 	if _, err := f.svc.Open(ctx, tp.ID, 100, 30); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := f.g.Get(ctx, tp.ID)
-	sid := *got.ClaudeSessionID
+	sid := f.claudeID(tp.ID)
 	spec := f.terms.started[0]
 	scratch, _ := f.p.ScratchDir(tp.ID)
 	if spec.Dir != scratch || spec.Cols != 100 || spec.Rows != 30 || !slices.Equal(spec.Args, []string{"--session-id", sid}) {
@@ -133,11 +137,9 @@ func TestOpenCreatesThenResumes(t *testing.T) {
 		t.Fatal("scratch folder not created")
 	}
 	if f.launcher.last.SettingsPath != "/run/"+tp.ID+".json" ||
-		!slices.Contains(spec.Env, "GREENHOUSE_TOPIC_ID="+tp.ID) || !slices.Contains(spec.Env, "GREENHOUSE_PORT=1") {
+		!slices.Contains(spec.Env, "GREENHOUSE_TOPIC_ID="+tp.ID) || !slices.Contains(spec.Env, "GREENHOUSE_SESSION_ID="+tp.ID) || !slices.Contains(spec.Env, "GREENHOUSE_PORT=1") ||
+		f.launcher.last.MCPConfigPath != "/run/tools-"+tp.ID+".json" {
 		t.Fatalf("hooks not wired: %+v", f.launcher.last)
-	}
-	if !got.ClaudeSessionStarted {
-		t.Fatal("launch not recorded")
 	}
 
 	// Already running: no second process.
@@ -164,18 +166,18 @@ func TestOpenAfterClosingWithoutPrompt(t *testing.T) {
 	ctx := context.Background()
 	tp, _ := f.g.Plant(ctx, "Topic", "")
 	f.svc.Open(ctx, tp.ID, 80, 24)
-	before, _ := f.g.Get(ctx, tp.ID)
+	before := f.claudeID(tp.ID)
 	f.svc.Stop(tp.ID)
-	f.stored[*before.ClaudeSessionID] = claude.TranscriptEmpty
+	f.stored[before] = claude.TranscriptEmpty
 
 	if _, err := f.svc.Open(ctx, tp.ID, 80, 24); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := f.g.Get(ctx, tp.ID)
-	if *after.ClaudeSessionID == *before.ClaudeSessionID {
+	after := f.claudeID(tp.ID)
+	if after == before {
 		t.Fatal("kept an unusable session id")
 	}
-	if got := f.terms.started[1].Args; !slices.Equal(got, []string{"--session-id", *after.ClaudeSessionID}) {
+	if got := f.terms.started[1].Args; !slices.Equal(got, []string{"--session-id", after}) {
 		t.Fatalf("args %v", got)
 	}
 }
@@ -250,10 +252,10 @@ func TestBudFollowsForeground(t *testing.T) {
 	b, _ := f.g.Plant(ctx, "B", "")
 	f.svc.Open(ctx, a.ID, 80, 24)
 	f.svc.Open(ctx, b.ID, 80, 24)
-	f.svc.SetForeground(ctx, a.ID)
+	f.svc.SetForeground(ctx, a.ID, a.ID)
 	for _, id := range []string{a.ID, b.ID} {
-		f.svc.HookEvent(ctx, id, domain.InputPrompt, domain.Helpers{})
-		f.svc.HookEvent(ctx, id, domain.InputStop, domain.Helpers{})
+		f.svc.HookEvent(ctx, id, id, domain.InputPrompt, domain.Helpers{})
+		f.svc.HookEvent(ctx, id, id, domain.InputStop, domain.Helpers{})
 	}
 	if got := f.state(t, a.ID); got != domain.ClaudeIdle {
 		t.Errorf("foreground topic is %s", got)
@@ -261,13 +263,13 @@ func TestBudFollowsForeground(t *testing.T) {
 	if got := f.state(t, b.ID); got != domain.ClaudeDoneUnread {
 		t.Errorf("background topic is %s", got)
 	}
-	f.svc.SetForeground(ctx, b.ID)
+	f.svc.SetForeground(ctx, b.ID, b.ID)
 	if got := f.state(t, b.ID); got != domain.ClaudeIdle {
 		t.Errorf("focused topic is %s", got)
 	}
 	// The window loses focus: nothing is in the foreground any more.
-	f.svc.SetForeground(ctx, "")
-	f.svc.HookEvent(ctx, b.ID, domain.InputStop, domain.Helpers{})
+	f.svc.SetForeground(ctx, "", "")
+	f.svc.HookEvent(ctx, b.ID, b.ID, domain.InputStop, domain.Helpers{})
 	if got := f.state(t, b.ID); got != domain.ClaudeDoneUnread {
 		t.Errorf("after focus loss: %s", got)
 	}
@@ -278,10 +280,10 @@ func TestTypingAnswersClaude(t *testing.T) {
 	ctx := context.Background()
 	tp, _ := f.g.Plant(ctx, "Topic", "")
 	f.svc.Open(ctx, tp.ID, 80, 24)
-	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer, domain.Helpers{})
+	f.svc.HookEvent(ctx, tp.ID, tp.ID, domain.InputNeedsAnswer, domain.Helpers{})
 
 	// Selecting the topic is not an answer, even if xterm reports the focus.
-	f.svc.SetForeground(ctx, tp.ID)
+	f.svc.SetForeground(ctx, tp.ID, tp.ID)
 	f.svc.Input(ctx, tp.ID, []byte("\x1b[I"))
 	if got := f.state(t, tp.ID); got != domain.ClaudeWaitingInput {
 		t.Fatalf("after focus: %s", got)
@@ -318,7 +320,7 @@ func TestInterruptingClaude(t *testing.T) {
 			f.terms.output = c.output
 			f.terms.mu.Unlock()
 			for _, in := range c.before {
-				f.svc.HookEvent(ctx, tp.ID, in, domain.Helpers{})
+				f.svc.HookEvent(ctx, tp.ID, tp.ID, in, domain.Helpers{})
 			}
 			if err := f.svc.Input(ctx, tp.ID, []byte(c.key)); err != nil {
 				t.Fatal(err)
@@ -340,10 +342,10 @@ func TestExitClearsStateAndLateEventsAreIgnored(t *testing.T) {
 	ctx := context.Background()
 	tp, _ := f.g.Plant(ctx, "Topic", "")
 	f.svc.Open(ctx, tp.ID, 80, 24)
-	f.svc.HookEvent(ctx, tp.ID, domain.InputNeedsAnswer, domain.Helpers{})
+	f.svc.HookEvent(ctx, tp.ID, tp.ID, domain.InputNeedsAnswer, domain.Helpers{})
 	f.svc.Stop(tp.ID)
 	f.svc.Exited(ctx, tp.ID)
-	f.svc.HookEvent(ctx, tp.ID, domain.InputStop, domain.Helpers{})
+	f.svc.HookEvent(ctx, tp.ID, tp.ID, domain.InputStop, domain.Helpers{})
 	if got := f.state(t, tp.ID); got != domain.ClaudeNone {
 		t.Fatalf("state %s", got)
 	}
@@ -367,7 +369,7 @@ func TestOpenNewLeavesTheConversation(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	tp, _ := f.g.Plant(ctx, "Topic", "")
-	id := func() string { got, _ := f.g.Get(ctx, tp.ID); return *got.ClaudeSessionID }
+	id := func() string { return f.claudeID(tp.ID) }
 	if _, err := f.svc.Open(ctx, tp.ID, 80, 24); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +421,7 @@ func TestHelpersKeepClaudeWorking(t *testing.T) {
 		// The last word is Claude's. A helper whose end was missed is forgotten.
 		{domain.InputStop, domain.Helpers{Known: true}, domain.ClaudeDoneUnread, 0},
 	} {
-		f.svc.HookEvent(ctx, tp.ID, c.in, c.h)
+		f.svc.HookEvent(ctx, tp.ID, tp.ID, c.in, c.h)
 		got, _ := f.g.Get(ctx, tp.ID)
 		if got.ClaudeState != c.state || f.svc.Helpers(tp.ID) != c.n {
 			t.Fatalf("%d: %s with %d helpers", i, got.ClaudeState, f.svc.Helpers(tp.ID))
@@ -428,9 +430,68 @@ func TestHelpersKeepClaudeWorking(t *testing.T) {
 	if changes != 4 {
 		t.Errorf("%d changes", changes)
 	}
-	f.svc.HookEvent(ctx, tp.ID, "", domain.Helpers{Started: "c"})
+	f.svc.HookEvent(ctx, tp.ID, tp.ID, "", domain.Helpers{Started: "c"})
 	f.svc.Exited(ctx, tp.ID)
 	if f.svc.Helpers(tp.ID) != 0 {
 		t.Error("helpers outlive the session")
+	}
+}
+
+// Each session of a topic has its own process, state and helpers; the topic
+// shows the most pressing state.
+func TestSeveralSessions(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tp, _ := f.g.Plant(ctx, "Topic", "")
+	other, _ := f.g.Plant(ctx, "Other", "")
+	second, err := f.g.AddSession(ctx, tp.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{tp.ID, second.ID, other.ID} {
+		if _, err := f.svc.Open(ctx, id, 80, 24); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.terms.started) != 3 || !slices.Contains(f.terms.started[1].Env, "GREENHOUSE_SESSION_ID="+second.ID) || !slices.Contains(f.terms.started[1].Env, "GREENHOUSE_TOPIC_ID="+tp.ID) {
+		t.Fatal(f.terms.started)
+	}
+	if f.svc.TopicOf(second.ID) != tp.ID {
+		t.Fatal("topic of the session")
+	}
+	// Another topic's token does not reach the session.
+	f.svc.HookEvent(ctx, other.ID, second.ID, domain.InputPrompt, domain.Helpers{})
+	if got, _ := f.g.Get(ctx, tp.ID); got.ClaudeState != domain.ClaudeNone {
+		t.Fatal("reached from another topic")
+	}
+	f.svc.HookEvent(ctx, tp.ID, tp.ID, domain.InputPrompt, domain.Helpers{})
+	f.svc.HookEvent(ctx, tp.ID, second.ID, domain.InputNeedsAnswer, domain.Helpers{Started: "h"})
+	if got, _ := f.g.Get(ctx, tp.ID); got.ClaudeState != domain.ClaudeWaitingInput || f.svc.TopicHelpers(tp.ID) != 1 || f.svc.Helpers(tp.ID) != 0 {
+		t.Fatal(got.ClaudeState, f.svc.TopicHelpers(tp.ID))
+	}
+	// Looking at the topic's first session does not read the second's.
+	f.svc.HookEvent(ctx, tp.ID, second.ID, domain.InputStop, domain.Helpers{Known: true})
+	f.svc.SetForeground(ctx, tp.ID, tp.ID)
+	if got, _ := f.g.Get(ctx, tp.ID); got.ClaudeState != domain.ClaudeDoneUnread || f.svc.Foreground() != tp.ID {
+		t.Fatal(got.ClaudeState)
+	}
+	f.svc.SetForeground(ctx, tp.ID, second.ID)
+	if got, _ := f.g.Get(ctx, tp.ID); got.ClaudeState != domain.ClaudeRunning {
+		t.Fatal(got.ClaudeState)
+	}
+	// Closing a session ends it and forgets it.
+	if err := f.svc.Close(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Exited(ctx, second.ID)
+	if f.terms.running[second.ID] || f.svc.TopicOf(second.ID) != "" {
+		t.Fatal("still running")
+	}
+	if all, _ := f.g.Sessions(ctx, tp.ID); len(all) != 1 {
+		t.Fatal(all)
+	}
+	f.svc.StopTopic(ctx, tp.ID)
+	if f.terms.running[tp.ID] || !f.terms.running[other.ID] {
+		t.Fatal("stopped the wrong sessions")
 	}
 }

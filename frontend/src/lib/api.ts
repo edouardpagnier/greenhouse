@@ -20,6 +20,8 @@ export type {
   MinutesState,
   SearchHit,
   SearchResult,
+  SessionInfo,
+  SessionView,
   SettingsStatus,
   SettingsView,
   TermState,

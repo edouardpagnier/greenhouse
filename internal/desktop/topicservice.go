@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/edouardpagnier/greenhouse/internal/conversation"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
@@ -20,19 +21,29 @@ type TopicService struct {
 	recorder    *meeting.Recorder
 	transcriber *transcribe.Service
 	minutes     *minutes.Service
+	talk        *conversation.Service
 	shell       *Shell
 }
 
 func (s *TopicService) view(ctx context.Context, t domain.Topic) TopicView {
-	v := toView(t, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
-	v.Helpers = s.sessions.Helpers(t.ID)
-	return v
+	return s.views(ctx, []domain.Topic{t})[0]
 }
 
 func (s *TopicService) views(ctx context.Context, ts []domain.Topic) []TopicView {
 	out := toViews(ts, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+	all, err := s.garden.AllSessions(ctx)
+	if err != nil {
+		all = nil
+	}
+	of := map[string][]SessionView{}
+	for _, ss := range all {
+		of[ss.TopicID] = append(of[ss.TopicID], SessionView{ID: ss.ID, ClaudeState: string(ss.ClaudeState), Helpers: s.sessions.Helpers(ss.ID)})
+	}
 	for i := range out {
-		out[i].Helpers = s.sessions.Helpers(out[i].ID)
+		if v := of[out[i].ID]; v != nil {
+			out[i].Sessions = v
+		}
+		out[i].Helpers = s.sessions.TopicHelpers(out[i].ID)
 	}
 	return out
 }
@@ -77,15 +88,15 @@ func (s *TopicService) Update(ctx context.Context, id string, p TopicPatch) (Top
 			return TopicView{}, errors.New("folder does not exist")
 		}
 	}
-	before, err := s.garden.Get(ctx, id)
+	before, err := s.garden.Sessions(ctx, id)
 	if err != nil {
 		return TopicView{}, err
 	}
 	t, err := s.garden.Update(ctx, id, gp)
-	if err == nil && before.ClaudeSessionID != nil && t.ClaudeSessionID == nil {
-		// The folder changed: the session and its output belong to the old
-		// folder. The frontend starts the new one.
-		s.sessions.Forget(id)
+	if after, _ := s.garden.Sessions(ctx, id); err == nil && len(before) > 0 && len(after) == 0 {
+		// The folder changed: the sessions and their output belong to the old
+		// folder. The frontend starts a new one.
+		s.forget(ctx, id, before)
 	}
 	return s.view(ctx, t), err
 }
@@ -121,7 +132,7 @@ func (s *TopicService) Harvest(ctx context.Context, id string) (TopicView, error
 	}
 	t, err := s.garden.Harvest(ctx, id)
 	if err == nil {
-		s.sessions.Stop(id)
+		s.sessions.StopTopic(ctx, id)
 	}
 	return s.view(ctx, t), err
 }
@@ -138,11 +149,27 @@ func (s *TopicService) Purge(ctx context.Context, id string) error {
 	if err := cancelWorkIn(ctx, s.recorder, s.transcriber, s.minutes, id); err != nil {
 		return err
 	}
+	before, err := s.garden.Sessions(ctx, id)
+	if err != nil {
+		return err
+	}
 	if err := s.garden.Purge(ctx, id); err != nil {
 		return err
 	}
-	s.sessions.Forget(id)
+	s.forget(ctx, id, before)
 	return nil
+}
+
+// forget ends the sessions of a topic and drops what they showed.
+func (s *TopicService) forget(ctx context.Context, topicID string, sessions []domain.Session) {
+	ids := []string{}
+	for _, ss := range sessions {
+		ids = append(ids, ss.ID)
+	}
+	s.sessions.ForgetTopic(ctx, topicID, ids)
+	for _, id := range append(ids, topicID) {
+		s.talk.Drop(id)
+	}
 }
 
 // PickFolder opens the native folder picker. It returns "" if cancelled.

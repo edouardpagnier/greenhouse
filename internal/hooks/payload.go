@@ -26,7 +26,9 @@ const Subcommand = "hook"
 // leave the relay. The exceptions are the text Claude is writing, and what it
 // asks permission to do, which the app shows.
 type Payload struct {
-	TopicID          string `json:"topic_id"`
+	TopicID string `json:"topic_id"`
+	// SessionID is Greenhouse's session among the topic's, not Claude Code's.
+	SessionID        string `json:"greenhouse_session_id,omitempty"`
 	Event            string `json:"hook_event_name"`
 	Source           string `json:"source,omitempty"`            // SessionStart
 	NotificationType string `json:"notification_type,omitempty"` // Notification

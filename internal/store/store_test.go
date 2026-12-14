@@ -75,8 +75,6 @@ func TestTopicRoundTripAllFields(t *testing.T) {
 	in := sampleTopic(now)
 	in.DueDate = ptr("2026-12-24")
 	in.Folder = ptr("/tmp/project")
-	in.ClaudeSessionID = ptr(domain.NewID())
-	in.ClaudeSessionStarted = true
 	in.ClaudeState = domain.ClaudeWaitingInput
 	in.LastClaudeEventAt = ptr(now.Add(time.Minute))
 	in.StaleAfterMinutes = ptr(90)
@@ -95,7 +93,6 @@ func TestTopicRoundTripAllFields(t *testing.T) {
 	}
 	if got.Title != in.Title || got.Notes != in.Notes || got.Horizon != in.Horizon ||
 		*got.DueDate != *in.DueDate || *got.Folder != *in.Folder ||
-		*got.ClaudeSessionID != *in.ClaudeSessionID || !got.ClaudeSessionStarted ||
 		got.ClaudeState != in.ClaudeState || !got.LastUserActivityAt.Equal(in.LastUserActivityAt) ||
 		!got.LastClaudeEventAt.Equal(*in.LastClaudeEventAt) || *got.StaleAfterMinutes != 90 ||
 		!got.DormantUntil.Equal(*in.DormantUntil) || *got.NextDate != "2026-12-14" || !got.PlannedAt.Equal(*in.PlannedAt) || *got.LastNotifiedKey != "waiting_input" ||

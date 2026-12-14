@@ -102,20 +102,17 @@ func TestChangingFolderResetsSession(t *testing.T) {
 	g, _, _, _ := newGarden(t)
 	ctx := context.Background()
 	tp, _ := g.Plant(ctx, "Topic", "")
-	// Simulate a started session.
-	tp.ClaudeSessionID = ptr(domain.NewID())
-	tp.ClaudeSessionStarted = true
-	if err := g.store.UpdateTopic(ctx, tp); err != nil {
+	if _, err := g.Session(ctx, tp.ID); err != nil {
 		t.Fatal(err)
 	}
-
-	same, _ := g.Update(ctx, tp.ID, Patch{Folder: ptr("")}) // nil -> nil
-	if !same.ClaudeSessionStarted {
+	g.Update(ctx, tp.ID, Patch{Folder: ptr("")}) // nil -> nil
+	if all, _ := g.Sessions(ctx, tp.ID); len(all) != 1 {
 		t.Fatal("unchanged folder reset the session")
 	}
+	g.ClaudeInput(ctx, tp.ID, domain.InputPrompt, false)
 	moved, _ := g.Update(ctx, tp.ID, Patch{Folder: ptr("/tmp/proj")})
-	if moved.ClaudeSessionStarted || moved.ClaudeSessionID != nil || *moved.Folder != "/tmp/proj" {
-		t.Fatalf("folder change did not reset session: %+v", moved)
+	if all, _ := g.Sessions(ctx, tp.ID); len(all) != 0 || *moved.Folder != "/tmp/proj" || moved.ClaudeState != domain.ClaudeNone {
+		t.Fatalf("folder change did not reset sessions: %+v %v", moved, all)
 	}
 }
 
@@ -274,35 +271,61 @@ func TestPurgeNeverTouchesChosenFolder(t *testing.T) {
 	}
 }
 
-func TestEnsureSessionAndLaunch(t *testing.T) {
-	g, _, _, _ := newGarden(t)
+func TestSessions(t *testing.T) {
+	g, c, _, _ := newGarden(t)
 	ctx := context.Background()
 	tp, _ := g.Plant(ctx, "Topic", "")
-	a, err := g.EnsureSession(ctx, tp.ID)
-	if err != nil || a.ClaudeSessionID == nil || !domain.IsID(*a.ClaudeSessionID) || a.ClaudeSessionStarted {
-		t.Fatalf("%+v %v", a, err)
+	if _, err := g.Session(ctx, domain.NewID()); err == nil {
+		t.Fatal("session of nothing")
 	}
-	b, _ := g.EnsureSession(ctx, tp.ID)
-	if *b.ClaudeSessionID != *a.ClaudeSessionID {
+	// A second session comes after the first, even one never started.
+	second, err := g.AddSession(ctx, tp.ID)
+	if err != nil || second.TopicID != tp.ID || second.ID == tp.ID {
+		t.Fatal(second, err)
+	}
+	first, err := g.Session(ctx, tp.ID)
+	if err != nil || !domain.IsID(first.ClaudeSessionID) {
+		t.Fatal(first, err)
+	}
+	if again, _ := g.Session(ctx, tp.ID); again.ClaudeSessionID != first.ClaudeSessionID {
 		t.Fatal("session id changed")
 	}
-	if err := g.SessionLaunched(ctx, tp.ID, false); err != nil {
+	if all, _ := g.Sessions(ctx, tp.ID); len(all) != 2 || all[0].ID != tp.ID || all[1].ID != second.ID {
+		t.Fatal(all)
+	}
+	renewed, _ := g.RenewSession(ctx, second.ID)
+	if renewed.ClaudeSessionID == second.ClaudeSessionID {
+		t.Fatal("not renewed")
+	}
+	// The topic shows the most pressing state of its sessions.
+	c.Advance(time.Minute)
+	g.ClaudeInput(ctx, tp.ID, domain.InputPrompt, false)
+	g.ClaudeInput(ctx, second.ID, domain.InputNeedsAnswer, false)
+	if got, _ := g.Get(ctx, tp.ID); got.ClaudeState != domain.ClaudeWaitingInput {
+		t.Fatal(got.ClaudeState)
+	}
+	if err := g.CloseSession(ctx, second.ID); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := g.Get(ctx, tp.ID); !c.ClaudeSessionStarted {
-		t.Fatal("not marked started")
+	if got, _ := g.Get(ctx, tp.ID); got.ClaudeState != domain.ClaudeRunning {
+		t.Fatal(got.ClaudeState)
 	}
-	// A new folder means a new session.
-	dir := t.TempDir()
-	c, _ := g.Update(ctx, tp.ID, Patch{Folder: &dir})
-	if c.ClaudeSessionID != nil || c.ClaudeSessionStarted {
-		t.Fatal("session kept after folder change")
+	for i := 1; i < MaxSessions; i++ {
+		if _, err := g.AddSession(ctx, tp.ID); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if _, err := g.AddSession(ctx, tp.ID); err != ErrTooManySessions {
+		t.Fatal(err)
 	}
 	if _, err := g.Harvest(ctx, tp.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.EnsureSession(ctx, tp.ID); err == nil {
+	if _, err := g.Session(ctx, tp.ID); err == nil {
 		t.Fatal("session for a harvested topic")
+	}
+	if all, _ := g.Sessions(ctx, tp.ID); all[0].ClaudeState != domain.ClaudeNone {
+		t.Fatal("harvested topic still running")
 	}
 }
 
@@ -310,6 +333,7 @@ func TestClaudeInputRecordsTransitions(t *testing.T) {
 	g, c, pub, _ := newGarden(t)
 	ctx := context.Background()
 	tp, _ := g.Plant(ctx, "Topic", "")
+	g.Session(ctx, tp.ID)
 	c.Advance(time.Minute)
 	if st, err := g.ClaudeInput(ctx, tp.ID, domain.InputPrompt, false); err != nil || st != domain.ClaudeRunning {
 		t.Fatalf("%s %v", st, err)
@@ -349,7 +373,7 @@ func TestClaudeInputRecordsTransitions(t *testing.T) {
 		t.Fatalf("%d events", len(evs))
 	}
 	if e := evs[1]; e.Kind != "claude_state" || e.FromState != "running" || e.ToState != "done_unread" ||
-		len(e.Meta) != 1 || e.Meta["input"] != "stop" || !e.At.Equal(t0.Add(2*time.Minute)) {
+		len(e.Meta) != 2 || e.Meta["input"] != "stop" || e.Meta["session"] != tp.ID || !e.At.Equal(t0.Add(2*time.Minute)) {
 		t.Errorf("event %+v", e)
 	}
 }
@@ -359,6 +383,8 @@ func TestClaudeStateOfEndedSessions(t *testing.T) {
 	ctx := context.Background()
 	a, _ := g.Plant(ctx, "A", "")
 	b, _ := g.Plant(ctx, "B", "")
+	g.Session(ctx, a.ID)
+	g.Session(ctx, b.ID)
 	g.ClaudeInput(ctx, a.ID, domain.InputNeedsAnswer, false)
 	g.ClaudeInput(ctx, b.ID, domain.InputPrompt, false)
 

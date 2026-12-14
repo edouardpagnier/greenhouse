@@ -32,20 +32,21 @@ type View struct {
 	Asks []Ask `json:"asks"`
 }
 
-// Service reads the conversations of topics.
+// Service reads the conversations of sessions. A session is Greenhouse's: a
+// topic may have several. Its id is the topic's for the first one.
 type Service struct {
-	// Session returns the id of the topic's Claude Code session, or "".
-	Session func(ctx context.Context, topicID string) (string, error)
-	// File returns where Claude Code keeps a session, or "".
-	File func(sessionID string) string
+	// Session returns the id that Claude Code knows a session by, or "".
+	Session func(ctx context.Context, sessionID string) (string, error)
+	// File returns where Claude Code keeps a conversation, or "".
+	File func(claudeID string) string
 	// Home is the user's folder, for paths that start with ~.
 	Home string
 	// Open opens a document with its app, or shows it in the Finder.
 	Open func(path string, reveal bool) error
-	// Made receives the documents that Claude wrote or presented in a topic's
+	// Made receives the documents that Claude wrote or presented in a
 	// session, all of them each time the conversation goes on. It must not
 	// wait, and may be nil.
-	Made func(topicID string, made []Made)
+	Made func(sessionID string, made []Made)
 	// Describe shows the permissions of Greenhouse's own tools. ok is false for
 	// others. It may be nil.
 	Describe func(ctx context.Context, topicID string, p domain.Permission) (a Ask, ok bool)
@@ -83,29 +84,17 @@ func (l live) text() string {
 	}
 }
 
-// View returns the topic's conversation, if it is not at that revision.
-func (s *Service) View(ctx context.Context, topicID string, revision int64) (View, error) {
-	if !domain.IsID(topicID) {
+// View returns the session's conversation, if it is not at that revision.
+func (s *Service) View(ctx context.Context, sessionID string, revision int64) (View, error) {
+	if !domain.IsID(sessionID) {
 		return View{}, errors.New("invalid topic id")
-	}
-	id, err := s.Session(ctx, topicID)
-	if err != nil {
-		return View{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.topic(topicID)
-	if t.session != id {
-		if t.session != "" {
-			t.live = live{}
-		}
-		t.session, t.path = id, ""
-		s.reset(t)
-	}
-	if err := s.read(t); err != nil {
+	t, err := s.sync(ctx, sessionID)
+	if err != nil {
 		return View{}, err
 	}
-	s.report(topicID, t)
 	if t.revision == revision {
 		return View{Revision: revision}, nil
 	}
@@ -131,11 +120,65 @@ func (s *Service) View(ctx context.Context, topicID string, revision int64) (Vie
 	return v, nil
 }
 
+// sync reads what was added to a session's conversation. s.mu must be held.
+func (s *Service) sync(ctx context.Context, sessionID string) (*topic, error) {
+	id, err := s.Session(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	t := s.topic(sessionID)
+	if t.session != id {
+		if t.session != "" {
+			t.live = live{}
+		}
+		t.session, t.path = id, ""
+		s.reset(t)
+	}
+	if err := s.read(t); err != nil {
+		return nil, err
+	}
+	s.report(sessionID, t)
+	return t, nil
+}
+
+// maxTitle bounds a session's title, in characters.
+const maxTitle = 40
+
+// Title returns the beginning of the user's first message in a session, or "".
+func (s *Service) Title(ctx context.Context, sessionID string) string {
+	if !domain.IsID(sessionID) {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, err := s.sync(ctx, sessionID)
+	if err != nil {
+		return ""
+	}
+	for _, i := range t.parser.items {
+		if i.Kind == You {
+			title := strings.Join(strings.Fields(i.Text), " ")
+			if r := []rune(title); len(r) > maxTitle {
+				title = strings.TrimSpace(string(r[:maxTitle-1])) + "…"
+			}
+			return title
+		}
+	}
+	return ""
+}
+
+// Drop forgets a session that was closed.
+func (s *Service) Drop(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.topics, sessionID)
+}
+
 // OpenFile opens a document that the conversation of the topic shows, with its
 // app or in the Finder. Nothing else is opened.
-func (s *Service) OpenFile(topicID, path string, reveal bool) error {
+func (s *Service) OpenFile(sessionID, path string, reveal bool) error {
 	s.mu.Lock()
-	ok := s.topic(topicID).offered[path]
+	ok := s.topic(sessionID).offered[path]
 	s.mu.Unlock()
 	if !ok {
 		return ErrNotOffered
@@ -148,10 +191,10 @@ func (s *Service) OpenFile(topicID, path string, reveal bool) error {
 
 // Writing adds a part of the message that Claude is writing. Parts may come in
 // any order.
-func (s *Service) Writing(topicID string, m domain.LiveText) {
+func (s *Service) Writing(sessionID string, m domain.LiveText) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.topic(topicID)
+	t := s.topic(sessionID)
 	if t.live.id != m.MessageID {
 		t.live = live{id: m.MessageID, parts: map[int]string{}}
 	}
@@ -161,10 +204,10 @@ func (s *Service) Writing(topicID string, m domain.LiveText) {
 
 // Quiet forgets the message being written: another turn starts, or the session
 // ended.
-func (s *Service) Quiet(topicID string) {
+func (s *Service) Quiet(sessionID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if t := s.topic(topicID); t.live.id != "" {
+	if t := s.topic(sessionID); t.live.id != "" {
 		t.live = live{}
 		s.changed(t)
 	}
@@ -238,21 +281,21 @@ func (s *Service) read(t *topic) error {
 	return nil
 }
 
-// Refresh reads what was added to the topic's conversation, so that the
+// Refresh reads what was added to the session's conversation, so that the
 // documents in it are kept even when nobody looks at it.
-func (s *Service) Refresh(ctx context.Context, topicID string) error {
-	_, err := s.View(ctx, topicID, -1)
+func (s *Service) Refresh(ctx context.Context, sessionID string) error {
+	_, err := s.View(ctx, sessionID, -1)
 	return err
 }
 
 // report passes the documents to Made when the conversation went on: a file
 // may only be there once the tool ran. s.mu must be held.
-func (s *Service) report(topicID string, t *topic) {
+func (s *Service) report(sessionID string, t *topic) {
 	if s.Made == nil || t.reported == t.offset || len(t.parser.made) == 0 {
 		return
 	}
 	t.reported = t.offset
-	s.Made(topicID, slices.Clone(t.parser.made)) // it must not wait
+	s.Made(sessionID, slices.Clone(t.parser.made)) // it must not wait
 }
 
 // writing returns the message being written, unless it is already in the file.

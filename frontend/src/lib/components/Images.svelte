@@ -5,11 +5,11 @@
 
   /** Loaded images, by path and version. */
   const loaded = new Map<string, Promise<string>>()
-  function load(topicId: string, f: ConversationFile): Promise<string> {
+  function load(sessionId: string, f: ConversationFile): Promise<string> {
     const key = `${f.path}\n${f.modified}`
     let p = loaded.get(key)
     if (!p) {
-      p = TerminalService.Image(topicId, f.path)
+      p = TerminalService.Image(sessionId, f.path)
       p.catch(() => loaded.delete(key)) // tried again next time
       loaded.set(key, p)
       if (loaded.size > 200) loaded.delete(loaded.keys().next().value!)
@@ -19,7 +19,7 @@
 </script>
 
 <script lang="ts">
-  let { topicId, images, onproblem, onshown }: { topicId: string; images: ConversationFile[]; onproblem: (text: string) => void; onshown?: () => void } = $props()
+  let { sessionId, images, onproblem, onshown }: { sessionId: string; images: ConversationFile[]; onproblem: (text: string) => void; onshown?: () => void } = $props()
 
   let large = $state<{ file: ConversationFile; src: string }>()
   let dialog = $state<HTMLDialogElement>()
@@ -30,7 +30,7 @@
 
   async function open(f: ConversationFile, reveal: boolean) {
     try {
-      await TerminalService.OpenFile(topicId, f.path, reveal)
+      await TerminalService.OpenFile(sessionId, f.path, reveal)
     } catch (e) {
       onproblem(`${f.name} could not be opened: ${String(e)}`)
     }
@@ -39,7 +39,7 @@
 
 <div class="images" class:one={images.length === 1}>
   {#each images as f (f.path + f.modified)}
-    {#await load(topicId, f)}
+    {#await load(sessionId, f)}
       <div class="thumb waiting" title={f.name}></div>
     {:then src}
       <button class="thumb" title={f.name} onclick={() => (large = { file: f, src })}><img {src} alt={f.name} onload={onshown} /></button>

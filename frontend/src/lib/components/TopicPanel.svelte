@@ -4,7 +4,7 @@
   import { Events } from '@wailsio/runtime'
   import GreenhousePicker from './GreenhousePicker.svelte'
   import TopicFiles from './TopicFiles.svelte'
-  import { FilesService, MeetingService, TopicService, type MeetingInfo, type TopicFile, type SearchHit, type TopicPatch, type TopicView } from '../api'
+  import { FilesService, MeetingService, TerminalService, TopicService, type MeetingInfo, type TopicFile, type SearchHit, type TopicPatch, type TopicView } from '../api'
   import { ago, dayLabel, dayOf, dueLabel, dueStatus, horizonLabel, reason } from '../format'
   import { grow } from '../grow'
   import Meetings from './Meetings.svelte'
@@ -14,8 +14,11 @@
   import RecordMeeting from './RecordMeeting.svelte'
   import Transcript from './Transcript.svelte'
   import TopicTerminal from './TopicTerminal.svelte'
+  import SessionTabs from './SessionTabs.svelte'
   import { topics } from '../topics.svelte'
   import { terminals } from '../terminals.svelte'
+  import { sessions } from '../sessions.svelte'
+  import { tick } from 'svelte'
 
   let {
     topic, found, onreplanted,
@@ -118,13 +121,33 @@
     }
   }
 
-  /** A new folder means a new Claude session there (sessions are per folder). */
+  /** A new folder means new Claude sessions there (sessions are per folder). */
   async function setFolder(folder: string) {
     choosingFolder = false
     if (folder === topic.folder) return
-    const term = terminals.get(topic.id)
-    const wasRunning = term.running
-    if (await save({ folder })) await term.folderChanged(wasRunning)
+    const all = sessions.of(topic).map((s) => terminals.get(s.id))
+    const wasRunning = all.some((t) => t.running)
+    if (!(await save({ folder }))) return
+    for (const t of all) if (t.sessionId !== topic.id) await t.folderChanged(false)
+    await terminals.get(topic.id).folderChanged(wasRunning)
+  }
+
+  // The session shown, and its own state.
+  const list = $derived(sessions.of(topic))
+  const sessionId = $derived(sessions.shown(topic))
+  const session = $derived(list.find((s) => s.id === sessionId) ?? list[0])
+  $effect(() => sessions.listed(topic))
+
+  /** Opens one more Claude session, in a tab, and starts it. */
+  async function addSession() {
+    try {
+      const id = await TerminalService.Add(topic.id)
+      sessions.added(topic.id, id)
+      await tick()
+      await terminals.get(id).start()
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    }
   }
 
   function saveTitle() {
@@ -211,6 +234,10 @@
     }
   }
 </script>
+
+{#snippet tabs()}
+  {#if list.length > 1}<SessionTabs {topic} />{/if}
+{/snippet}
 
 {#snippet folder()}
   <button class="folder" onclick={() => (choosingFolder = !choosingFolder)} aria-expanded={choosingFolder} title={topic.folder || 'A folder of its own'}>
@@ -324,12 +351,12 @@
 
   {#if active}
     <div class="pane">
-      <TopicTerminal topicId={topic.id} hasSession={topic.hasSession} claudeState={topic.claudeState} helpers={topic.helpers} {folder} />
+      <TopicTerminal {sessionId} hasSession={(topic.sessions ?? []).some((s) => s.id === sessionId)} claudeState={session.claudeState} helpers={session.helpers} {folder} {tabs} onadd={addSession} />
       {#if choosingFolder}
         <div class="choose" role="dialog" aria-label="Folder">
           <p>Claude works in {topic.folder ? '' : 'a folder of its own, made for this topic.'}</p>
           {#if topic.folder}<code class="mono">{topic.folder}</code>{/if}
-          {#if topic.hasSession}<p class="muted">Another folder starts a new conversation.</p>{/if}
+          {#if topic.sessions?.length}<p class="muted">Another folder starts new conversations.</p>{/if}
           <div>
             <button onclick={chooseFolder}>Choose a folder…</button>
             {#if topic.folder}<button onclick={() => setFolder('')}>Use its own folder</button>{/if}

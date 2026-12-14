@@ -59,13 +59,13 @@ type section struct{ key, label, text string }
 
 // Start returns a page of the briefing for a session that starts, is resumed or
 // lost its context. Pages may be asked in any order, and may be empty.
-func (s *Service) Start(ctx context.Context, topicID string, page int) string {
+func (s *Service) Start(ctx context.Context, topicID, sessionID string, page int) string {
 	if page < 0 || page >= Pages {
 		return ""
 	}
 	sections, ok := s.sections(ctx, topicID)
 	if page == 0 {
-		s.remember(topicID, sections, ok)
+		s.remember(sessionID, sections, ok)
 	}
 	if !ok {
 		return ""
@@ -74,9 +74,9 @@ func (s *Service) Start(ctx context.Context, topicID string, page int) string {
 }
 
 // Changes returns what changed since the session was last told, or "".
-func (s *Service) Changes(ctx context.Context, topicID string) string {
+func (s *Service) Changes(ctx context.Context, topicID, sessionID string) string {
 	s.mu.Lock()
-	before := s.given[topicID]
+	before := s.given[sessionID]
 	s.mu.Unlock()
 	if before == nil {
 		return "" // it was told nothing
@@ -119,26 +119,26 @@ func (s *Service) Changes(ctx context.Context, topicID string) string {
 		return ""
 	}
 	s.mu.Lock()
-	s.given[topicID] = told
+	s.given[sessionID] = told
 	s.mu.Unlock()
 	return b.String()
 }
 
-func (s *Service) remember(topicID string, sections []section, ok bool) {
+func (s *Service) remember(sessionID string, sections []section, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.given == nil {
 		s.given = map[string]map[string]known{}
 	}
 	if !ok {
-		delete(s.given, topicID)
+		delete(s.given, sessionID)
 		return
 	}
 	m := map[string]known{}
 	for _, sec := range sections {
 		m[sec.key] = known{sec.label, sha256.Sum256([]byte(sec.text))}
 	}
-	s.given[topicID] = m
+	s.given[sessionID] = m
 }
 
 // sections describes the topic, most useful first.

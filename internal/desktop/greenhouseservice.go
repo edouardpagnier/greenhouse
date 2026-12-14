@@ -146,7 +146,7 @@ func (s *GreenhouseService) RemoveWithTopics(ctx context.Context, id string, cou
 		if err := cancelWorkIn(ctx, s.recorder, s.transcriber, s.minutes, t.ID); err != nil {
 			return err
 		}
-		s.sessions.Forget(t.ID)
+		s.sessions.ForgetTopic(ctx, t.ID, nil)
 	}
 	return s.garden.RemoveGreenhouseAndTopics(ctx, id)
 }

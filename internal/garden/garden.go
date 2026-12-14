@@ -192,8 +192,11 @@ func (g *Garden) Update(ctx context.Context, id string, p Patch) (domain.Topic, 
 			}
 			if !sameFolder(t.Folder, next) {
 				t.Folder = next
-				t.ClaudeSessionID = nil
-				t.ClaudeSessionStarted = false
+				// The sessions belong to the old folder.
+				if err := g.store.DeleteSessions(ctx, t.ID); err != nil {
+					return err
+				}
+				t.ClaudeState = domain.ClaudeNone
 			}
 		}
 		if p.StaleAfterMinutes != nil {
@@ -304,7 +307,7 @@ func (g *Garden) Harvest(ctx context.Context, id string) (domain.Topic, error) {
 		t.HarvestedAt = &now
 		t.DormantUntil = nil
 		t.ClaudeState = domain.ClaudeNone
-		return nil
+		return g.quietSessions(ctx, t.ID)
 	})
 }
 
@@ -351,77 +354,203 @@ func (g *Garden) purge(ctx context.Context, t *domain.Topic) error {
 	if err := g.store.DeleteTopicFiles(ctx, t.ID); err != nil {
 		return err
 	}
+	if err := g.store.DeleteSessions(ctx, t.ID); err != nil {
+		return err
+	}
 	t.Status = domain.StatusPurged
 	t.ClaudeState = domain.ClaudeNone
 	t.Notes = ""
 	return nil
 }
 
-// EnsureSession gives a growing topic a Claude Code session id if it has
-// none yet, and returns the topic.
-func (g *Garden) EnsureSession(ctx context.Context, id string) (domain.Topic, error) {
-	t, err := g.Get(ctx, id)
+// MaxSessions bounds the sessions of a topic.
+const MaxSessions = 6
+
+// ErrTooManySessions means that the topic has MaxSessions already.
+var ErrTooManySessions = errors.New("a topic has 6 sessions at most: close one first")
+
+// Session returns a session of a growing topic. The first session of a topic,
+// whose id is the topic's, is created when it does not exist.
+func (g *Garden) Session(ctx context.Context, id string) (domain.Session, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ss, err := g.store.Session(ctx, id)
+	if errors.Is(err, store.ErrNoSession) {
+		ss = domain.Session{ID: id, TopicID: id, ClaudeSessionID: domain.NewID(), ClaudeState: domain.ClaudeNone, CreatedAt: g.clock.Now()}
+		if t, terr := g.store.GetTopic(ctx, id); terr != nil || t.Status != domain.StatusActive {
+			return ss, store.ErrNoSession
+		}
+		err = g.store.SaveSession(ctx, ss)
+		return ss, err
+	}
 	if err != nil {
-		return t, err
+		return ss, err
+	}
+	if t, err := g.store.GetTopic(ctx, ss.TopicID); err != nil || t.Status != domain.StatusActive {
+		return ss, errors.New("topic is not growing")
+	}
+	return ss, nil
+}
+
+// Sessions returns the sessions of a topic, oldest first.
+func (g *Garden) Sessions(ctx context.Context, topicID string) ([]domain.Session, error) {
+	return g.store.Sessions(ctx, topicID)
+}
+
+// AllSessions returns the sessions of every topic.
+func (g *Garden) AllSessions(ctx context.Context) ([]domain.Session, error) {
+	return g.store.AllSessions(ctx)
+}
+
+// AddSession gives a growing topic one more session, not started yet.
+func (g *Garden) AddSession(ctx context.Context, topicID string) (domain.Session, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t, err := g.store.GetTopic(ctx, topicID)
+	if err != nil {
+		return domain.Session{}, err
 	}
 	if t.Status != domain.StatusActive {
-		return t, errors.New("topic is not growing")
+		return domain.Session{}, errors.New("topic is not growing")
 	}
-	if t.ClaudeSessionID != nil {
-		return t, nil
+	all, err := g.store.Sessions(ctx, topicID)
+	if err != nil {
+		return domain.Session{}, err
 	}
-	return g.mutate(ctx, id, "", func(t *domain.Topic, now time.Time) error {
-		if t.ClaudeSessionID == nil {
-			sid := domain.NewID()
-			t.ClaudeSessionID = &sid
-			t.ClaudeSessionStarted = false
+	if len(all) >= MaxSessions {
+		return domain.Session{}, ErrTooManySessions
+	}
+	now := g.clock.Now()
+	// The first session always comes first, even when it was never started.
+	if len(all) == 0 {
+		first := domain.Session{ID: topicID, TopicID: topicID, ClaudeSessionID: domain.NewID(), ClaudeState: domain.ClaudeNone, CreatedAt: now.Add(-time.Millisecond)}
+		if err := g.store.SaveSession(ctx, first); err != nil {
+			return domain.Session{}, err
 		}
-		return nil
-	})
-}
-
-// RenewSession gives the topic a new Claude Code session id, for when the
-// current one can be neither resumed nor created.
-func (g *Garden) RenewSession(ctx context.Context, id string) (domain.Topic, error) {
-	return g.mutate(ctx, id, "session_renewed", func(t *domain.Topic, now time.Time) error {
-		sid := domain.NewID()
-		t.ClaudeSessionID = &sid
-		t.ClaudeSessionStarted = false
-		return nil
-	})
-}
-
-// SessionLaunched records that Claude Code was started for the topic.
-func (g *Garden) SessionLaunched(ctx context.Context, id string, resumed bool) error {
-	_, err := g.mutate(ctx, id, "", func(t *domain.Topic, now time.Time) error {
-		t.ClaudeSessionStarted = true
-		return nil
-	})
-	if err == nil {
-		mode := "new"
-		if resumed {
-			mode = "resume"
-		}
-		g.event(ctx, id, "session_launched", "", "", map[string]string{"mode": mode})
 	}
-	return err
+	ss := domain.Session{ID: domain.NewID(), TopicID: topicID, ClaudeSessionID: domain.NewID(), ClaudeState: domain.ClaudeNone, CreatedAt: now}
+	if err := g.store.SaveSession(ctx, ss); err != nil {
+		return domain.Session{}, err
+	}
+	g.event(ctx, topicID, "session_added", "", "", map[string]string{"session": ss.ID})
+	g.pub.TopicsChanged()
+	return ss, nil
 }
 
-// ClaudeInput feeds the state machine of the topic's Claude Code session
-// and returns the resulting state. Transitions are written to the journal,
-// never with prompt contents. Topics that are not growing have no session:
-// late events are ignored.
+// CloseSession removes a session from its topic. Claude Code keeps the
+// conversation in its own history.
+func (g *Garden) CloseSession(ctx context.Context, id string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ss, err := g.store.Session(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := g.store.DeleteSession(ctx, id); err != nil {
+		return err
+	}
+	g.event(ctx, ss.TopicID, "session_closed", "", "", map[string]string{"session": id})
+	return g.settleTopic(ctx, ss.TopicID, domain.InputExit)
+}
+
+// RenewSession gives a session a new Claude Code session id, for when the
+// current one can be neither resumed nor created, or the user starts again.
+func (g *Garden) RenewSession(ctx context.Context, id string) (domain.Session, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ss, err := g.store.Session(ctx, id)
+	if err != nil {
+		return ss, err
+	}
+	ss.ClaudeSessionID = domain.NewID()
+	if err := g.store.SaveSession(ctx, ss); err != nil {
+		return ss, err
+	}
+	g.event(ctx, ss.TopicID, "session_renewed", "", "", map[string]string{"session": id})
+	return ss, nil
+}
+
+// SessionLaunched records that Claude Code was started for a session.
+func (g *Garden) SessionLaunched(ctx context.Context, ss domain.Session, resumed bool) {
+	mode := "new"
+	if resumed {
+		mode = "resume"
+	}
+	g.event(ctx, ss.TopicID, "session_launched", "", "", map[string]string{"mode": mode, "session": ss.ID})
+}
+
+// ClaudeInput feeds the state machine of a Claude Code session and returns the
+// resulting state. Transitions are written to the journal, never with prompt
+// contents. Topics that are not growing have no session: late events are
+// ignored.
 func (g *Garden) ClaudeInput(ctx context.Context, id string, in domain.ClaudeInput, foreground bool) (domain.ClaudeState, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	t, err := g.store.GetTopic(ctx, id)
+	ss, err := g.store.Session(ctx, id)
+	if err != nil {
+		return domain.ClaudeNone, err
+	}
+	t, err := g.store.GetTopic(ctx, ss.TopicID)
 	if err != nil {
 		return domain.ClaudeNone, err
 	}
 	if t.Status != domain.StatusActive {
-		return t.ClaudeState, nil
+		return ss.ClaudeState, nil
 	}
-	return g.claudeInput(ctx, t, in, foreground)
+	from, to := ss.ClaudeState, domain.NextClaudeState(ss.ClaudeState, in, foreground)
+	if from == to {
+		return from, nil
+	}
+	ss.ClaudeState = to
+	if err := g.store.SaveSession(ctx, ss); err != nil {
+		return from, err
+	}
+	g.event(ctx, t.ID, "claude_state", string(from), string(to), map[string]string{"input": string(in), "session": id})
+	return to, g.settleTopic(ctx, t.ID, in)
+}
+
+// settleTopic gives the topic the most pressing state of its sessions. g.mu
+// must be held.
+func (g *Garden) settleTopic(ctx context.Context, topicID string, in domain.ClaudeInput) error {
+	t, err := g.store.GetTopic(ctx, topicID)
+	if err != nil {
+		return err
+	}
+	all, err := g.store.Sessions(ctx, topicID)
+	if err != nil {
+		return err
+	}
+	state := domain.TopicState(all)
+	if t.Status != domain.StatusActive {
+		state = domain.ClaudeNone
+	}
+	now := g.clock.Now()
+	if in != domain.InputTyping && in != domain.InputFocus { // those come from the user
+		t.LastClaudeEventAt = &now
+	}
+	t.ClaudeState = state
+	t.UpdatedAt = now
+	if err := g.store.UpdateTopic(ctx, t); err != nil {
+		return err
+	}
+	g.pub.TopicsChanged()
+	return nil
+}
+
+// quietSessions sets the state of a topic's sessions to none: their processes
+// end.
+func (g *Garden) quietSessions(ctx context.Context, topicID string) error {
+	all, err := g.store.Sessions(ctx, topicID)
+	if err != nil {
+		return err
+	}
+	for _, ss := range all {
+		ss.ClaudeState = domain.ClaudeNone
+		if err := g.store.SaveSession(ctx, ss); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ResetClaudeStates clears the states left by a previous run (after a crash,
@@ -429,36 +558,30 @@ func (g *Garden) ClaudeInput(ctx context.Context, id string, in domain.ClaudeInp
 func (g *Garden) ResetClaudeStates(ctx context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	all, err := g.store.AllSessions(ctx)
+	if err != nil {
+		return err
+	}
+	for _, ss := range all {
+		if ss.ClaudeState != domain.ClaudeNone {
+			ss.ClaudeState = domain.ClaudeNone
+			if err := g.store.SaveSession(ctx, ss); err != nil {
+				return err
+			}
+		}
+	}
 	ts, err := g.store.ListTopics(ctx, domain.StatusActive)
 	if err != nil {
 		return err
 	}
 	for _, t := range ts {
-		if _, err := g.claudeInput(ctx, t, domain.InputExit, false); err != nil {
-			return err
+		if t.ClaudeState != domain.ClaudeNone {
+			if err := g.settleTopic(ctx, t.ID, domain.InputExit); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
-}
-
-// claudeInput applies one input to t. g.mu must be held.
-func (g *Garden) claudeInput(ctx context.Context, t domain.Topic, in domain.ClaudeInput, foreground bool) (domain.ClaudeState, error) {
-	from, to := t.ClaudeState, domain.NextClaudeState(t.ClaudeState, in, foreground)
-	if from == to {
-		return from, nil
-	}
-	now := g.clock.Now()
-	t.ClaudeState = to
-	t.UpdatedAt = now
-	if in != domain.InputTyping && in != domain.InputFocus { // those come from the user
-		t.LastClaudeEventAt = &now
-	}
-	if err := g.store.UpdateTopic(ctx, t); err != nil {
-		return from, err
-	}
-	g.event(ctx, t.ID, "claude_state", string(from), string(to), map[string]string{"input": string(in)})
-	g.pub.TopicsChanged()
-	return to, nil
 }
 
 // HasBud reports whether Claude has something for the user in any growing

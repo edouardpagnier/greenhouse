@@ -31,6 +31,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 21 | Files of a topic: kept from every session, in a tab of the topic | **Done** |
 | 22 | Start of the day: what changed overnight, and the topic to tackle now | **Done** |
 | 23 | Claude changes the minutes of a meeting, from the topic's session | **Done** |
+| 24 | Several Claude sessions at once in a topic, in tabs | **Done** |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -677,6 +678,25 @@ Part 2: permissions (done):
 - **Trade-off**: the titles of the day's topics and of the greenhouses go to Anthropic each
   morning and at each Focus, with the user's Claude Code; no setting turns it off yet,
   besides not using the Day screen.
+
+## Step 24: several sessions in a topic (done)
+
+- Asked for: opening several Claude sessions in one topic. Chosen: in parallel, one tab each.
+- A table `sessions` (migration 0011) holds each session: its Claude Code id and state. The
+  first session of a topic keeps the topic's id, so the session of each topic carried on;
+  the columns of the topic's single session are gone. The topic's state, and so its bud and
+  notifications, is the most pressing of its sessions'.
+- Terminals, conversations, permissions, live text and what the briefing told are per
+  session. A session knows its id from `GREENHOUSE_SESSION_ID`, which the hooks send along;
+  the app only accepts it for a session of the topic whose token signs the request.
+- The **+** next to *Claude* opens one more (6 at most) and starts it. With several, tabs show
+  under the bar: named after the user's first message, with a dot for working, waiting or
+  finished. Closing one whose Claude is busy asks first. Looking at a tab reads what finished
+  there, not in the others. A new folder ends every session of the topic.
+- Tried with Claude Code 2.1.341: two sessions of one topic at once, each reporting under its
+  own id; a permission of the second showed in its conversation only.
+- **Trade-offs**: none new. Sessions closed stay in Claude Code's own history, as before
+  with *New session…*.
 
 ## Step 23: Claude changes the minutes (done)
 

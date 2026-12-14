@@ -25,20 +25,20 @@ const maxBody = 256 << 10
 
 // Handler receives what sessions report. The input is "" when only the helpers
 // changed.
-type Handler func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers)
+type Handler func(ctx context.Context, topicID, sessionID string, in domain.ClaudeInput, h domain.Helpers)
 
 // Briefer returns what Claude should know about a topic, or "".
 type Briefer interface {
 	// Start is for a session that starts, is resumed or lost its context.
-	Start(ctx context.Context, topicID string, page int) string
+	Start(ctx context.Context, topicID, sessionID string, page int) string
 	// Changes is for a message of the user.
-	Changes(ctx context.Context, topicID string) string
+	Changes(ctx context.Context, topicID, sessionID string) string
 }
 
 // Asker shows a permission to the user and waits for the answer: allow, deny,
 // or "" when it is answered elsewhere or the context ends. It calls asked once
 // the permission shows.
-type Asker func(ctx context.Context, topicID string, p domain.Permission, asked func()) string
+type Asker func(ctx context.Context, topicID, sessionID string, p domain.Permission, asked func()) string
 
 // Tools run the tools that Greenhouse gives a topic's session.
 type Tools interface {
@@ -60,7 +60,7 @@ type ToolResult struct {
 // Server receives hook events on the loopback interface.
 type Server struct {
 	handle Handler
-	live   func(topicID string, t domain.LiveText)
+	live   func(topicID, sessionID string, t domain.LiveText)
 	ask    Asker
 	tools  Tools
 	brief  Briefer
@@ -74,7 +74,7 @@ type Server struct {
 // Listen starts a server on a free port of 127.0.0.1, with a new secret.
 // live receives what Claude is writing, ask the permissions, tools the calls of
 // the tool server. They and the briefer may be nil.
-func Listen(h Handler, live func(string, domain.LiveText), ask Asker, tools Tools, b Briefer, log *slog.Logger) (*Server, error) {
+func Listen(h Handler, live func(topicID, sessionID string, t domain.LiveText), ask Asker, tools Tools, b Briefer, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -180,14 +180,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	// The session must be one of the topic's: the handlers check it. Sessions
+	// started before there were several have the topic's id.
+	sessionID := p.SessionID
+	if !domain.IsID(sessionID) {
+		sessionID = topicID
+	}
 	if p.Event == "MessageDisplay" && p.AgentID == "" && p.MessageID != "" && p.Index >= 0 && s.live != nil {
-		s.live(topicID, domain.LiveText{MessageID: p.MessageID, Index: p.Index, Text: p.Delta})
+		s.live(topicID, sessionID, domain.LiveText{MessageID: p.MessageID, Index: p.Index, Text: p.Delta})
 	}
 	in, ok := p.input()
 	report := func() {
 		if h := p.helpers(); p.Page == 0 && (ok || h.Started != "" || h.Stopped != "") {
 			// The relay may give up waiting: the event still counts.
-			s.handle(context.WithoutCancel(r.Context()), p.TopicID, in, h)
+			s.handle(context.WithoutCancel(r.Context()), topicID, sessionID, in, h)
 		}
 	}
 	if p.Page == 0 && p.asks() && s.ask != nil {
@@ -195,7 +201,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// the relay, which it does when the user answers in the terminal.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(AskTimeout + time.Minute))
 		reported := false
-		d := s.ask(r.Context(), topicID, domain.Permission{Tool: p.ToolName, Input: p.ToolInput, Agent: p.AgentID != ""}, func() {
+		d := s.ask(r.Context(), topicID, sessionID, domain.Permission{Tool: p.ToolName, Input: p.ToolInput, Agent: p.AgentID != ""}, func() {
 			report()
 			reported = true
 		})
@@ -211,9 +217,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.brief != nil {
 		switch p.Event {
 		case "SessionStart":
-			text = s.brief.Start(r.Context(), topicID, p.Page)
+			text = s.brief.Start(r.Context(), topicID, sessionID, p.Page)
 		case "UserPromptSubmit":
-			text = s.brief.Changes(r.Context(), topicID)
+			text = s.brief.Changes(r.Context(), topicID, sessionID)
 		}
 	}
 	if text == "" {

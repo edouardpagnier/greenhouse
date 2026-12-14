@@ -8,6 +8,7 @@
   import { planner } from '../lib/planner.svelte'
   import { topics } from '../lib/topics.svelte'
   import { terminals } from '../lib/terminals.svelte'
+  import { sessions } from '../lib/sessions.svelte'
   import TopicPanel from '../lib/components/TopicPanel.svelte'
   import Greenhouses from '../lib/components/Greenhouses.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
@@ -120,15 +121,17 @@
   // The backend needs to know what is on screen: Claude finishing in the
   // topic being looked at leaves no bud. Calls are chained to stay in order.
   let shown = $derived(view === 'topic' && current?.status === 'active' ? current.id : '')
+  let shownSession = $derived(shown && current ? sessions.shown(current) : '')
   let reported: Promise<unknown> = Promise.resolve()
   $effect(() => {
     const id = shown
-    reported = reported.then(() => AppService.ShowingTopic(id)).catch(() => {})
+    const session = shownSession
+    reported = reported.then(() => AppService.ShowingTopic(id, session)).catch(() => {})
   })
 
-  // Terminal views of harvested topics are released.
+  // Terminal views of closed sessions and harvested topics are released.
   $effect(() => {
-    if (topics.loaded) terminals.retain(new Set(topics.active.map((t) => t.id)))
+    if (topics.loaded) terminals.retain(new Set(topics.active.flatMap((t) => [t.id, ...sessions.of(t).map((s) => s.id), ...sessions.fresh(t)])))
   })
 
   onMount(() => {
