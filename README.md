@@ -149,6 +149,10 @@ can share them. **This sends the transcript to Anthropic**, through your own Cla
 which runs without tools and saves no conversation. Turn it off in the settings
 to ask for minutes one meeting at a time, or never.
 
+To touch them up, ask the topic's Claude session, such as "add that prices go up in
+March". It reads the minutes with Greenhouse's tools, and shows its change for you to
+allow; the minutes then say so, with *Undo*.
+
 ## Search
 
 Press ⌘F in the main window to search topics, notes, transcripts and minutes,

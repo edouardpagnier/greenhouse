@@ -40,11 +40,29 @@ type Briefer interface {
 // the permission shows.
 type Asker func(ctx context.Context, topicID string, p domain.Permission, asked func()) string
 
+// Tools run the tools that Greenhouse gives a topic's session.
+type Tools interface {
+	Call(ctx context.Context, topicID, name string, args json.RawMessage) (string, error)
+}
+
+// ToolCall is what the tool server sends for a call.
+type ToolCall struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+}
+
+// ToolResult is the answer: text for Claude, or an error.
+type ToolResult struct {
+	Text  string `json:"text,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
 // Server receives hook events on the loopback interface.
 type Server struct {
 	handle Handler
 	live   func(topicID string, t domain.LiveText)
 	ask    Asker
+	tools  Tools
 	brief  Briefer
 	log    *slog.Logger
 	secret [32]byte
@@ -54,13 +72,13 @@ type Server struct {
 }
 
 // Listen starts a server on a free port of 127.0.0.1, with a new secret.
-// live receives what Claude is writing, ask the permissions. They and the
-// briefer may be nil.
-func Listen(h Handler, live func(string, domain.LiveText), ask Asker, b Briefer, log *slog.Logger) (*Server, error) {
+// live receives what Claude is writing, ask the permissions, tools the calls of
+// the tool server. They and the briefer may be nil.
+func Listen(h Handler, live func(string, domain.LiveText), ask Asker, tools Tools, b Briefer, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Server{handle: h, live: live, ask: ask, brief: b, log: log}
+	s := &Server{handle: h, live: live, ask: ask, tools: tools, brief: b, log: log}
 	if _, err := rand.Read(s.secret[:]); err != nil {
 		return nil, fmt.Errorf("generate hook token: %w", err)
 	}
@@ -102,7 +120,27 @@ func (s *Server) Env(topicID string) []string {
 	return []string{claude.EnvPort + "=" + strconv.Itoa(s.port), claude.EnvToken + "=" + s.token(topicID)}
 }
 
-// ServeHTTP accepts POST /hook from holders of the topic's token, nothing else.
+// tool runs a call of the topic's tool server. What it says never goes to the
+// logs: it may hold the minutes.
+func (s *Server) tool(w http.ResponseWriter, r *http.Request, topicID string) {
+	var c ToolCall
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&c); err != nil || c.Name == "" {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	var res ToolResult
+	if s.tools == nil {
+		res.Error = "Greenhouse has no tools here"
+	} else if text, err := s.tools.Call(r.Context(), topicID, c.Name, c.Arguments); err != nil {
+		res.Error = err.Error()
+	} else {
+		res.Text = text
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(res)
+}
+
+// ServeHTTP accepts POST /hook and /tool from holders of the topic's token, nothing else.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A web page can reach 127.0.0.1 through a domain it controls (DNS
 	// rebinding): the Host header gives it away.
@@ -115,13 +153,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if r.URL.Path != "/hook" {
+	if r.URL.Path != "/hook" && r.URL.Path != "/tool" {
 		http.NotFound(w, r)
 		return
 	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.URL.Path == "/tool" {
+		s.tool(w, r, topicID)
 		return
 	}
 	var p Payload

@@ -49,7 +49,13 @@ var ErrAnswered = errors.New("Claude no longer asks this")
 // answer: "allow", "deny", or "" when the context ends first, which happens
 // when the user answers in the terminal.
 func (s *Service) Ask(ctx context.Context, topicID string, p domain.Permission, asked func()) string {
-	a, ok := describe(p)
+	a, ok := Ask{}, false
+	if s.Describe != nil {
+		a, ok = s.Describe(ctx, topicID, p)
+	}
+	if !ok {
+		a, ok = describe(p)
+	}
 	if !ok {
 		return ""
 	}

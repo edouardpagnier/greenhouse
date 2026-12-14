@@ -1,7 +1,8 @@
-<!-- The minutes of a meeting, written by Claude. Everything is editable; emptying an entry removes it. -->
+<!-- The minutes of a meeting, written by Claude. Everything is editable; emptying an entry removes it.
+     Claude can change them from the topic's session: they are shown again, with Undo. -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Clipboard } from '@wailsio/runtime'
+  import { Clipboard, Events } from '@wailsio/runtime'
   import { MinutesService, TopicService, type Action, type MeetingInfo, type Minutes, type TopicView } from '../api'
   import { meetingLabel, minutesText } from '../format'
   import { grow } from '../grow'
@@ -17,6 +18,8 @@
   let copied = $state(false)
   let again = $state(false)
   let planting = $state(false)
+  /** Claude changed them, and the change can be undone. */
+  let changed = $state(false)
   let saving: Promise<unknown> = Promise.resolve()
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -27,7 +30,7 @@
     actions: actions.filter((a) => a.task.trim()).map((a) => ({ ...a })),
   })
 
-  onMount(async () => {
+  async function load() {
     try {
       const m = await MinutesService.Open(meeting.id)
       participants = m.participants ?? []
@@ -35,14 +38,35 @@
       decisions = m.decisions ?? []
       actions = m.actions ?? []
       loaded = true
+      changed = await MinutesService.Changed(meeting.id)
     } catch (e) {
       error = message(e)
     }
+  }
+
+  onMount(() => {
+    void load()
+    return Events.On('minutes:edited', async (ev: { data: string }) => {
+      if (ev.data !== meeting.id) return
+      await saving
+      await load()
+    })
   })
+
+  async function undo() {
+    try {
+      await saving
+      await MinutesService.Undo(meeting.id)
+      await load()
+    } catch (e) {
+      error = message(e)
+    }
+  }
 
   /** Saves in order, so that the last change wins. */
   function save() {
     const next = current()
+    changed = false // the user's edit cannot be undone that way
     saving = saving
       .then(() => MinutesService.Save(meeting.id, next))
       .then(() => (error = ''))
@@ -119,6 +143,9 @@
     {/if}
   </header>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if changed}
+    <p class="changed" role="status"><span>Claude changed these minutes.</span><button class="ghost" onclick={undo}>Undo</button><button class="ghost" aria-label="Keep the change" onclick={() => (changed = false)}>Keep</button></p>
+  {/if}
   {#if loaded}
     <div class="text">
       <h3>Participants</h3>
@@ -175,4 +202,6 @@
   }
   .planted { padding: 5px 0; text-align: center; }
   .error { margin: 6px 12px 0; color: var(--sun); }
+  .changed { display: flex; align-items: center; gap: 6px; margin: 8px 12px 0; padding: 4px 6px 4px 12px; border-radius: 10px; background: var(--leaf-soft); }
+  .changed span { flex: 1; }
 </style>

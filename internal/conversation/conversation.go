@@ -46,6 +46,9 @@ type Service struct {
 	// session, all of them each time the conversation goes on. It must not
 	// wait, and may be nil.
 	Made func(topicID string, made []Made)
+	// Describe shows the permissions of Greenhouse's own tools. ok is false for
+	// others. It may be nil.
+	Describe func(ctx context.Context, topicID string, p domain.Permission) (a Ask, ok bool)
 
 	mu     sync.Mutex
 	last   int64

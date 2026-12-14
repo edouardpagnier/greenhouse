@@ -189,7 +189,7 @@ func (s *Service) sections(ctx context.Context, topicID string) ([]section, bool
 			continue
 		}
 		at := m.StartedAt.Format("Monday 2006-01-02 15:04")
-		out = append(out, section{"minutes " + m.ID, "the minutes of the meeting of " + at, wrap("minutes", ` meeting="`+at+`"`, minutesText(minutes))})
+		out = append(out, section{"minutes " + m.ID, "the minutes of the meeting of " + at, wrap("minutes", ` meeting="`+at+`" id="`+m.ID+`"`, minutesText(minutes))})
 	}
 	return out, true
 }

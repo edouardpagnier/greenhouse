@@ -24,6 +24,12 @@ type hookGroup struct {
 	Hooks   []hookCommand `json:"hooks"`
 }
 
+// The tool server, see internal/toolserver.
+const (
+	ToolServerName    = "greenhouse"
+	ToolServerCommand = "mcp"
+)
+
 const (
 	settingsPrefix = "claude-"
 	settingsSuffix = ".json"
@@ -59,6 +65,23 @@ func (i *Injector) Settings(topicID string) (string, []string, error) {
 	return path, i.Env(topicID), nil
 }
 
+// Tools writes the topic's --mcp-config file, which starts Greenhouse's tool
+// server, and returns its path. It holds no secret: the server finds the port
+// and the token in the session's environment.
+func (i *Injector) Tools(topicID string) (string, error) {
+	if !domain.IsID(topicID) {
+		return "", errors.New("invalid topic id")
+	}
+	b, err := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{
+		ToolServerName: map[string]any{"type": "stdio", "command": i.Executable, "args": []string{ToolServerCommand}},
+	}}, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(i.Dir, settingsPrefix+"tools-"+topicID+settingsSuffix)
+	return path, writePrivate(path, b)
+}
+
 // Clean removes the settings files left by a previous run.
 func (i *Injector) Clean() error {
 	files, err := filepath.Glob(filepath.Join(i.Dir, settingsPrefix+"*"+settingsSuffix))
@@ -80,6 +103,10 @@ func settingsJSON(executable string, pages int) ([]byte, error) {
 	return json.MarshalIndent(map[string]any{
 		"theme":              claude.Theme,
 		"spinnerTipsEnabled": false,
+		// Reading the minutes needs no question; changing them does.
+		"permissions": map[string]any{"allow": []string{
+			"mcp__" + ToolServerName + "__list_meetings", "mcp__" + ToolServerName + "__read_minutes",
+		}},
 		// The folder is shown above the terminal.
 		"env": map[string]string{"CLAUDE_CODE_HIDE_CWD": "1"},
 		"hooks": map[string][]hookGroup{

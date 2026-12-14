@@ -20,7 +20,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
     SearchService: { Find: vi.fn() },
     MinutesService: {
       State: vi.fn(async () => ({ meetingId: '', revision: 0 })), Write: vi.fn(async () => {}), Cancel: vi.fn(async () => {}),
-      Open: vi.fn(), Save: vi.fn(async () => {}),
+      Open: vi.fn(), Save: vi.fn(async () => {}), Changed: vi.fn(async (_: string) => false), Undo: vi.fn(async (_: string) => {}),
     },
     TranscriptService: {
       State: vi.fn(), Options: vi.fn(), SaveChoice: vi.fn(async () => {}), Download: vi.fn(async () => {}),
@@ -594,6 +594,23 @@ it('follows, edits, copies and plants the minutes of a meeting', async () => {
   expect(clipboard.SetText).toHaveBeenLastCalledWith(
     '# Réunion du 10 décembre 2026\n\nParticipants : Robin, Camille\n\nLe budget.\n\n## Décisions\n\n- 12 000 euros.\n\n## Actions\n\n- Envoyer le bon (Camille, pour le 11 décembre 2026)\n',
   )
+  expect(document.querySelector('.minutes [role=status]')).toBeNull()
+  // Claude changes them from the session: they show again, with Undo.
+  backend.MinutesService.Open.mockResolvedValueOnce({ participants: ['Robin', 'Camille'], summary: 'Le budget, voté.', decisions: ['12 000 euros.'], actions: [action] })
+  backend.MinutesService.Changed.mockResolvedValueOnce(true)
+  listeners.get('minutes:edited')!({ data: 'other' })
+  await settle()
+  expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Summary"]')!.value).toBe('Le budget.')
+  listeners.get('minutes:edited')!({ data: 'm1' })
+  await settle()
+  await settle()
+  expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Summary"]')!.value).toBe('Le budget, voté.')
+  expect(document.querySelector('.minutes [role=status]')!.textContent).toContain('Claude changed these minutes.')
+  await click('Undo')
+  await settle()
+  expect(backend.MinutesService.Undo).toHaveBeenCalledWith('m1')
+  expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Summary"]')!.value).toBe('Le budget.')
+  expect(document.querySelector('.minutes [role=status]')).toBeNull()
   await click('Plant action 1')
   expect(backend.TopicService.Plant).toHaveBeenLastCalledWith('g1', 'Envoyer le bon', 'week')
   expect(backend.TopicService.Update).toHaveBeenLastCalledWith('new', expect.objectContaining({ dueDate: '2026-12-11' }))

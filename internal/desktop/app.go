@@ -112,6 +112,14 @@ func Run(assets fs.FS) error {
 		},
 	}
 	talk.Made = kept.Made
+	minutesTools := &minutes.Tools{Store: st, Changed: func(meetingID string) {
+		if shell != nil {
+			shell.app.Event.Emit(EventMinutesEdited, meetingID)
+		}
+	}}
+	talk.Describe = func(ctx context.Context, topicID string, p domain.Permission) (conversation.Ask, bool) {
+		return describeMinutes(ctx, minutesTools, topicID, p)
+	}
 	hookServer, err := hooks.Listen(func(ctx context.Context, topicID string, in domain.ClaudeInput, h domain.Helpers) {
 		if in == domain.InputPrompt || in == domain.InputSessionStart {
 			talk.Quiet(topicID)
@@ -121,7 +129,7 @@ func Run(assets fs.FS) error {
 			go func() { _ = talk.Refresh(context.WithoutCancel(ctx), topicID) }()
 		}
 		sessions.HookEvent(ctx, topicID, in, h)
-	}, talk.Writing, talk.Ask, brief, logger)
+	}, talk.Writing, talk.Ask, minutesTools, brief, logger)
 	if err != nil {
 		return err
 	}

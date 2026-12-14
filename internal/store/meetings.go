@@ -127,13 +127,43 @@ func (s *Store) SaveMinutes(ctx context.Context, id string, m domain.Minutes) er
 	return nil
 }
 
-// EditMinutes replaces the text of minutes.
+// EditMinutes replaces the text of minutes. What Claude changed can no longer
+// be undone.
 func (s *Store) EditMinutes(ctx context.Context, id string, m domain.Minutes) error {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	return s.updateMeeting(ctx, `UPDATE meetings SET minutes = ? WHERE id = ? AND minutes IS NOT NULL`, string(b), id)
+	return s.updateMeeting(ctx, `UPDATE meetings SET minutes = ?, minutes_before = NULL WHERE id = ? AND minutes IS NOT NULL`, string(b), id)
+}
+
+// ClaudeEditMinutes replaces the minutes with Claude's version, and keeps the
+// one before for the user to undo the change. Several changes in a row keep the
+// version before the first.
+func (s *Store) ClaudeEditMinutes(ctx context.Context, id string, m domain.Minutes) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return s.updateMeeting(ctx, `UPDATE meetings SET minutes_before = COALESCE(minutes_before, minutes), minutes = ?
+		WHERE id = ? AND minutes IS NOT NULL`, string(b), id)
+}
+
+// UndoMinutes puts back the minutes from before Claude changed them.
+func (s *Store) UndoMinutes(ctx context.Context, id string) error {
+	return s.updateMeeting(ctx, `UPDATE meetings SET minutes = minutes_before, minutes_before = NULL
+		WHERE id = ? AND minutes_before IS NOT NULL`, id)
+}
+
+// MinutesChanged reports whether Claude changed the minutes, and the user can
+// undo it.
+func (s *Store) MinutesChanged(ctx context.Context, id string) (bool, error) {
+	var changed bool
+	err := s.db.QueryRowContext(ctx, `SELECT minutes_before IS NOT NULL FROM meetings WHERE id = ?`, id).Scan(&changed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return changed, err
 }
 
 // Minutes returns the minutes of a meeting.

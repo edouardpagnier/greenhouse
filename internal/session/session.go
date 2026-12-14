@@ -40,6 +40,9 @@ type Hooks interface {
 	// Settings returns the path of the --settings file and the extra
 	// environment variables for a topic's session.
 	Settings(topicID string) (path string, env []string, err error)
+	// Tools returns the path of the --mcp-config file that gives the session
+	// Greenhouse's tools.
+	Tools(topicID string) (path string, err error)
 }
 
 // Config wires a Service.
@@ -171,6 +174,9 @@ func (s *Service) open(ctx context.Context, topicID string, cols, rows uint16) (
 		}
 		opts.SettingsPath = path
 		opts.Env = append(opts.Env, env...)
+		if opts.MCPConfigPath, err = s.cfg.Hooks.Tools(topicID); err != nil {
+			return term.Snapshot{}, err
+		}
 	}
 	l, err := s.cfg.Launcher.Command(opts)
 	if err != nil {

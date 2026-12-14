@@ -79,6 +79,8 @@ func (fakeHooks) Settings(id string) (string, []string, error) {
 	return "/run/" + id + ".json", []string{"GREENHOUSE_PORT=1"}, nil
 }
 
+func (fakeHooks) Tools(id string) (string, error) { return "/run/tools-" + id + ".json", nil }
+
 var t0 = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
 
 type fixture struct {

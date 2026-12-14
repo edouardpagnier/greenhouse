@@ -30,6 +30,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 20 | Greenhouse of a topic: the coloured dot, clickable, instead of the list | **Done** |
 | 21 | Files of a topic: kept from every session, in a tab of the topic | **Done** |
 | 22 | Start of the day: what changed overnight, and the topic to tackle now | **Done** |
+| 23 | Claude changes the minutes of a meeting, from the topic's session | **Done** |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -676,6 +677,27 @@ Part 2: permissions (done):
 - **Trade-off**: the titles of the day's topics and of the greenhouses go to Anthropic each
   morning and at each Focus, with the user's Claude Code; no setting turns it off yet,
   besides not using the Day screen.
+
+## Step 23: Claude changes the minutes (done)
+
+- Asked for: touching up minutes by asking the topic's session, before sharing them.
+- Chosen: tools in the session, rather than a field in the minutes. `greenhouse mcp`
+  (`internal/toolserver`) is an MCP server that Claude Code starts for the sessions of topics
+  (`--mcp-config`, a file of the run folder without secret, on top of the user's own
+  servers). It passes each call to the app on 127.0.0.1, with the topic's token: a session
+  only reaches the meetings of its topic.
+- Tools (`internal/minutes/tools.go`): `list_meetings` and `read_minutes`, allowed without a
+  question in the session's settings; `edit_minutes` replaces the minutes with a whole new
+  version, and asks every time. Its card shows the lines removed and added. Actions already
+  planted stay so.
+- The version before Claude's first change is kept (`meetings.minutes_before`): the minutes,
+  open or opened later, say *Claude changed these minutes* with *Undo* and *Keep*. An edit by
+  the user ends the undo. The briefing gives each meeting's id.
+- Tried with Claude Code 2.1.341: list, read, then edit allowed from the card; no question
+  for the server or the reading.
+- **Trade-offs**: the minutes go to Claude in the session when it reads them, as with the
+  briefing. What Claude writes replaces the minutes only once the user allows it, but
+  allowing for good in the terminal's dialog would let it change them without asking.
 
 ## Decisions
 

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -44,7 +45,7 @@ func listen(t *testing.T) (*Server, chan got) {
 	s, err := Listen(func(_ context.Context, id string, in domain.ClaudeInput, h domain.Helpers) {
 		ch <- got{id, in}
 		last = h
-	}, func(_ string, l domain.LiveText) { text = l }, nil, fakeBriefer{}, nil)
+	}, func(_ string, l domain.LiveText) { text = l }, nil, nil, fakeBriefer{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +313,7 @@ func TestRelayWaitsForTheUsersAnswer(t *testing.T) {
 				return ""
 			}
 			return answer
-		}, nil, nil)
+		}, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,5 +372,45 @@ func relayWithin(t *testing.T, f func()) bool {
 	case <-time.After(5 * time.Second):
 		t.Fatal("too long")
 		return false
+	}
+}
+
+func TestToolsConfig(t *testing.T) {
+	dir := t.TempDir()
+	i := &Injector{Dir: dir, Executable: "/Applications/Greenhouse.app/Contents/MacOS/greenhouse", Env: func(string) []string { return nil }}
+	id := domain.NewID()
+	path, err := i.Tools(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	var cfg struct {
+		MCPServers map[string]struct {
+			Type, Command string
+			Args          []string
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil || cfg.MCPServers["greenhouse"].Command != i.Executable || cfg.MCPServers["greenhouse"].Args[0] != "mcp" || strings.Contains(string(b), "TOKEN") {
+		t.Fatal(string(b), err)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Fatal(info.Mode())
+	}
+	settings, _, err := i.Settings(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := os.ReadFile(settings)
+	if !strings.Contains(string(s), `"mcp__greenhouse__read_minutes"`) || strings.Contains(string(s), "edit_minutes") {
+		t.Fatal(string(s))
+	}
+	if err := i.Clean(); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*")); len(left) != 0 {
+		t.Fatal(left)
+	}
+	if _, err := i.Tools("../x"); err == nil {
+		t.Fatal("bad id")
 	}
 }

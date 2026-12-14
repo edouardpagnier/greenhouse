@@ -16,6 +16,7 @@ const EventMinutes = "meeting:minutes"
 
 func init() {
 	application.RegisterEvent[MinutesState](EventMinutes)
+	application.RegisterEvent[string](EventMinutesEdited)
 }
 
 // MinutesState is what Claude is writing.
@@ -58,6 +59,17 @@ func (s *MinutesService) Open(ctx context.Context, meetingID string) (domain.Min
 	}
 	s.pub.TopicsChanged() // the bud
 	return m, nil
+}
+
+// Changed reports whether Claude changed the minutes, and the change can be
+// undone.
+func (s *MinutesService) Changed(ctx context.Context, meetingID string) (bool, error) {
+	return s.store.MinutesChanged(ctx, meetingID)
+}
+
+// Undo puts back the minutes from before Claude changed them.
+func (s *MinutesService) Undo(ctx context.Context, meetingID string) error {
+	return s.store.UndoMinutes(ctx, meetingID)
 }
 
 // Save replaces the minutes of a meeting. Empty entries are dropped.
