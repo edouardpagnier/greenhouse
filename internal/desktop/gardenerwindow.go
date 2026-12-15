@@ -7,12 +7,17 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// EventQuickShown tells the quick plant window to start with an empty,
-// focused field.
-const EventQuickShown = "quick:shown"
+// EventGardenerShown tells the gardener's window to start afresh. It carries
+// true when the shortcut opened it: the microphone then starts at once.
+const EventGardenerShown = "gardener:shown"
 
-// quickPlant is the small field opened from anywhere by the global shortcut.
-type quickPlant struct {
+func init() {
+	application.RegisterEvent[bool](EventGardenerShown)
+}
+
+// gardenerWindow is the small floating window of the gardener, opened from
+// anywhere by the global shortcut.
+type gardenerWindow struct {
 	app    *application.App
 	window *application.WebviewWindow
 
@@ -20,21 +25,21 @@ type quickPlant struct {
 	shortcut string // currently registered, or ""
 }
 
-func newQuickPlant(app *application.App) *quickPlant {
-	q := &quickPlant{app: app}
+func newGardenerWindow(app *application.App) *gardenerWindow {
+	q := &gardenerWindow{app: app}
 	q.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:            "quick",
-		Title:           "Plant a topic",
-		Width:           520,
-		Height:          116,
-		URL:             "/#/quick",
-		Frameless:       true,
-		Hidden:          true,
-		AlwaysOnTop:     true,
-		DisableResize:   true,
-		HideOnEscape:    true,
-		HideOnFocusLost: true,
-		Windows:         application.WindowsWindow{HiddenOnTaskbar: true},
+		Name:          "gardener",
+		Title:         "Gardener",
+		Width:         560,
+		Height:        150,
+		URL:           "/#/gardener",
+		Frameless:     true,
+		Hidden:        true,
+		AlwaysOnTop:   true,
+		DisableResize: true,
+		// It stays while the gardener works, even when the user goes back to
+		// what they were doing; Escape or the shortcut closes it.
+		Windows: application.WindowsWindow{HiddenOnTaskbar: true},
 		Mac: application.MacWindow{
 			// A non-activating panel takes the keyboard without bringing
 			// Greenhouse forward: once it closes, the user is back where
@@ -52,31 +57,36 @@ func newQuickPlant(app *application.App) *quickPlant {
 	return q
 }
 
-func (q *quickPlant) show() {
+// show opens the window. voice starts the microphone.
+func (q *gardenerWindow) show(voice bool) {
+	q.window.SetSize(560, 150)
 	q.window.Center()
 	q.window.Show()
 	q.window.Focus()
-	q.app.Event.Emit(EventQuickShown)
+	q.app.Event.Emit(EventGardenerShown, voice)
 }
 
-func (q *quickPlant) toggle() {
+// pressed opens the window and listens; pressed again, the window decides:
+// it sends what was said, or listens again.
+func (q *gardenerWindow) pressed() {
 	if q.window.IsVisible() {
-		q.window.Hide()
+		q.window.Focus()
+		q.app.Event.Emit(EventGardenerShortcut)
 		return
 	}
-	q.show()
+	q.show(true)
 }
 
 // setShortcut replaces the global shortcut ("" for none). If the new one is
 // refused, the current one stays.
-func (q *quickPlant) setShortcut(s string) error {
+func (q *gardenerWindow) setShortcut(s string) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if s == q.shortcut {
 		return nil
 	}
 	if s != "" {
-		if err := q.app.GlobalShortcut.Register(s, q.toggle); err != nil {
+		if err := q.app.GlobalShortcut.Register(s, q.pressed); err != nil {
 			return err
 		}
 	}
@@ -89,7 +99,7 @@ func (q *quickPlant) setShortcut(s string) error {
 }
 
 // active returns the registered shortcut, or "".
-func (q *quickPlant) active() string {
+func (q *gardenerWindow) active() string {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.shortcut

@@ -38,7 +38,7 @@ type Shell struct {
 
 	garden     *garden.Garden
 	notifier   *notifier
-	quick      *quickPlant
+	gardener   *gardenerWindow
 	sessions   *session.Service
 	budChanged chan struct{} // capacity 1: coalesces icon refreshes
 
@@ -103,7 +103,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 		e.Cancel()
 	})
 
-	s.quick = newQuickPlant(app)
+	s.gardener = newGardenerWindow(app)
 
 	// Opening the app again (Dock, Finder) means the main window. Without this
 	// Wails would show every hidden window.
@@ -116,7 +116,7 @@ func newShell(app *application.App, g *garden.Garden, sessions *session.Service,
 	menu := application.NewMenu()
 	s.stopItem = menu.Add("Stop Recording").SetHidden(true).OnClick(func(*application.Context) { go recorder.Stop("") })
 	menu.Add("Open Greenhouse").OnClick(func(*application.Context) { s.ShowMain() })
-	menu.Add("Plant a Topic…").OnClick(func(*application.Context) { s.quick.show() })
+	menu.Add("Ask the Gardener…").OnClick(func(*application.Context) { s.gardener.show(false) })
 	menu.Add("Search…").OnClick(func(*application.Context) { s.OpenSearch() })
 	menu.Add("Settings…").OnClick(func(*application.Context) { s.OpenSettings() })
 	menu.AddSeparator()

@@ -32,6 +32,8 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 22 | Start of the day: what changed overnight, and the topic to tackle now | **Done** |
 | 23 | Claude changes the minutes of a meeting, from the topic's session | **Done** |
 | 24 | Several Claude sessions at once in a topic, in tabs | **Done** |
+| 25 | The gardener: a general agent called from anywhere by voice, instead of quick plant | **Done** |
+| 26 | Updates: check the GitHub releases, download and install a new version | Next |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -678,6 +680,58 @@ Part 2: permissions (done):
 - **Trade-off**: the titles of the day's topics and of the greenhouses go to Anthropic each
   morning and at each Focus, with the user's Claude Code; no setting turns it off yet,
   besides not using the Day screen.
+
+## Step 26: updates from GitHub releases (next)
+
+- Asked for: Greenhouse checks for a new version on the GitHub releases of the repository
+  and, when there is one, downloads and installs it.
+- To decide before starting:
+  - Releases need a build: a GitHub Actions workflow on a tag (`v*`) that builds, signs and
+    attaches `Greenhouse.app` zipped, with its SHA-256.
+  - Signing: the app is not signed with a Developer ID nor notarized (set aside). A download
+    is quarantined by macOS, and an update signed with another identity loses the
+    permissions given to the app (microphone, notifications). Either a Developer ID, or a
+    check that the new app's designated requirement matches the installed one before
+    replacing it.
+  - The check is the only call Greenhouse would make to the internet by itself, to
+    `api.github.com`: off by default or asked once, never with anything about the user;
+    HTTPS only.
+  - Installing: download to the run folder (0600), check the hash and the signature,
+    refuse when a session or a meeting is busy, back up the database, replace the app and
+    restart it; keep the previous version to go back.
+  - When: at start and once a day, with a menu item *Check for Updates…*; the user chooses
+    when to install.
+
+## Step 25: the gardener (done)
+
+- Asked for: an agent of the whole garden, called from anywhere with a shortcut that turns
+  the microphone on, which acts with Greenhouse's tools: plant a topic, move a due date, etc.
+- Chosen: it replaces quick plant. ⌥⇧Space opens a floating window listening at once; the
+  shortcut again, or Enter, sends; typing works too; Escape closes. *Ask the Gardener…* in
+  the menus (⌘N) opens it without the microphone. It acts at once and says what it did, with
+  *Undo*; harvesting waits for a button; it cannot delete anything.
+- `internal/gardener`: each request runs the user's Claude Code once (`--print`), in an
+  empty folder, with none of its own tools (`--tools ""`), none of the user's settings, hooks
+  or plugins (`--setting-sources local`), and only Greenhouse's tool server
+  (`--strict-mcp-config`), allowed without question (`dontAsk`). The prompt gives now, the
+  greenhouses, the topics and the previous exchange if under 10 minutes.
+- Tools: list and read topics, plant, update (title, next, due, greenhouse, notes appended),
+  done for today, open a topic, message a topic's session, propose a harvest, and the
+  minutes tools of step 23 for any topic. Each change records its undo; a message cannot be
+  taken back and says so.
+- The tool server lists the gardener's tools when `GREENHOUSE_TOOLS=gardener`; the app only
+  runs them for the gardener's id, made anew at each start and signed like a topic's token.
+- A message to a session opens the topic in the main window and types it into the session
+  shown, started if needed, once Claude Code takes messages.
+- Tried with Claude Code 2.1.341, in French, 3 to 5 s a request: plant with next and due
+  dates, move a topic to tomorrow, where a topic stands, tell a session to run a test again,
+  and "this topic is finished" proposing the harvest.
+- **Trade-offs**: what is said and the list of topics (titles, dates, greenhouses) go to
+  Anthropic at each request, and the notes or minutes the gardener reads. Through its token
+  the gardener reaches every topic, not one; its tools cannot delete. A message to a session
+  is an instruction to it, but that session still asks its own permissions. `--safe-mode`
+  turns off MCP servers, so the user's `~/.claude/CLAUDE.md` may still be read by these
+  calls.
 
 ## Step 24: several sessions in a topic (done)
 

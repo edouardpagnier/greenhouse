@@ -21,8 +21,8 @@ func (s *AppService) HideTray() { s.shell.tray.Hide() }
 // OpenSettings shows the settings screen.
 func (s *AppService) OpenSettings() { s.shell.OpenSettings() }
 
-// HideQuick hides the quick plant window.
-func (s *AppService) HideQuick() { s.shell.quick.window.Hide() }
+// HideGardener hides the gardener's window.
+func (s *AppService) HideGardener() { s.shell.gardener.window.Hide() }
 
 // Quit exits Greenhouse.
 func (s *AppService) Quit() { s.shell.app.Quit() }

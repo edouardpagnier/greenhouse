@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/conversation"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
 	"github.com/edouardpagnier/greenhouse/internal/garden"
+	"github.com/edouardpagnier/greenhouse/internal/gardener"
 	"github.com/edouardpagnier/greenhouse/internal/hooks"
 	"github.com/edouardpagnier/greenhouse/internal/meeting"
 	"github.com/edouardpagnier/greenhouse/internal/minutes"
@@ -127,6 +129,15 @@ func Run(assets fs.FS) error {
 	talk.Describe = func(ctx context.Context, topicID string, p domain.Permission) (conversation.Ask, bool) {
 		return describeMinutes(ctx, minutesTools, topicID, p)
 	}
+	// The gardener's tool calls come with its own id; a topic's, with the topic's.
+	gardenerID := domain.NewID()
+	var gard *gardener.Service
+	toolsFor := toolRouter(func(ctx context.Context, topicID, name string, args json.RawMessage) (string, error) {
+		if topicID == gardenerID {
+			return gard.Call(ctx, name, args)
+		}
+		return minutesTools.Call(ctx, topicID, name, args)
+	})
 	// A session is reached only through its topic's token.
 	ours := func(topicID, sessionID string) bool { return sessions != nil && sessions.TopicOf(sessionID) == topicID }
 	hookServer, err := hooks.Listen(func(ctx context.Context, topicID, sessionID string, in domain.ClaudeInput, h domain.Helpers) {
@@ -150,7 +161,7 @@ func Run(assets fs.FS) error {
 			return ""
 		}
 		return talk.Ask(ctx, topicID, sessionID, p, asked)
-	}, minutesTools, brief, logger)
+	}, toolsFor, brief, logger)
 	if err != nil {
 		return err
 	}
@@ -244,6 +255,25 @@ func Run(assets fs.FS) error {
 	var background sync.WaitGroup
 
 	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer, talk: talk}
+	gard = &gardener.Service{
+		Garden: g, Store: st, Minutes: minutesTools, Launcher: launcher, Dir: p.RunDir(), Env: hookServer.Env, ID: gardenerID, Clock: clock.Real{}, Name: name,
+		MCPConfig: func() (string, error) { return injector.Tools(gardenerID) },
+		Harvest: func(ctx context.Context, id string) error {
+			_, err := topics.Harvest(ctx, id)
+			return err
+		},
+		Open: func(id string) {
+			if shell != nil {
+				shell.OpenTopic(id)
+			}
+		},
+		Say: func(id, message string) {
+			if shell != nil {
+				shell.OpenTopic(id)
+				shell.app.Event.Emit(EventGardenerSay, GardenerSay{TopicID: id, Message: message})
+			}
+		},
+	}
 	meetings := &MeetingService{garden: g, recorder: recorder, transcriber: transcriber, minutes: writer, pub: pub}
 	terminals := &TerminalService{garden: g, sessions: sessions, talk: talk, transcript: func(id string) claude.Transcript { return claude.FindTranscript(claudeDir, id) }}
 	start := &MorningService{topics: topics, morning: &morning.Service{
@@ -268,6 +298,7 @@ func Run(assets fs.FS) error {
 			application.NewService(&SearchService{store: st}),
 			application.NewService(&MinutesService{store: st, writer: writer, pub: pub}),
 			application.NewService(dictation),
+			application.NewService(&GardenerService{gardener: gard}),
 			application.NewService(&FilesService{files: kept}),
 			application.NewService(start),
 			application.NewService(&TranscriptService{recorder: recorder, transcriber: transcriber}),
@@ -330,8 +361,8 @@ func Run(assets fs.FS) error {
 		go shell.notifier.start(app.Context())
 		go reminders.Run(app.Context())
 		go func() {
-			if err := shell.quick.setShortcut(g.Prefs(ctx).Shortcut); err != nil {
-				logger.Warn("quick plant shortcut is off", "err", err)
+			if err := shell.gardener.setShortcut(g.Prefs(ctx).Shortcut); err != nil {
+				logger.Warn("gardener shortcut is off", "err", err)
 			}
 		}()
 	})

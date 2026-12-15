@@ -12,7 +12,13 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
       Active: vi.fn(), Herbarium: vi.fn(async (): Promise<TopicView[]> => []), Tend: vi.fn(async () => {}),
       Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), DoneForToday: vi.fn(async () => {}), NewDay: vi.fn(async () => false), Harvest: vi.fn(async () => {}),
     },
-    AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideQuick: vi.fn(async () => {}) },
+    AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideGardener: vi.fn(async () => {}) },
+    DictationService: { Start: vi.fn(async () => {}), Stop: vi.fn(async () => 'plante appeler la banque'), Cancel: vi.fn() },
+    GardenerService: {
+      Ask: vi.fn(async (_: string): Promise<unknown> => ({ id: 'r1', text: 'Planted.', changes: [{ text: 'Planted “Call the bank”', undoable: true }], harvest: [{ topicId: 'a', title: 'Fix the DNS' }], undone: false })),
+      Undo: vi.fn(async (_: string): Promise<unknown> => ({ id: 'r1', text: 'Planted.', changes: [{ text: 'Planted “Call the bank”', undoable: true }], harvest: [], undone: true })),
+      Harvest: vi.fn(async (_: string, __: string): Promise<unknown> => ({ id: 'r1', text: 'Planted.', changes: [{ text: 'Planted “Call the bank”', undoable: true }, { text: 'Harvested “Fix the DNS”', undoable: true }], harvest: [], undone: false })),
+    },
     GreenhouseService: {
       List: vi.fn(), Choose: vi.fn(), Save: vi.fn(), Add: vi.fn(), Order: vi.fn(), Remove: vi.fn(), RemoveWithTopics: vi.fn(),
     },
@@ -36,10 +42,11 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
 }))
 vi.mock('../lib/api', () => ({
   ...backend,
-  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_MINUTES: 'minutes', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_OPEN_SEARCH: 'search', EVENT_QUICK_SHOWN: 'quick',
+  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_MINUTES: 'minutes', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_OPEN_SEARCH: 'search', EVENT_GARDENER_SHOWN: 'gshown', EVENT_GARDENER_SHORTCUT: 'gkey', EVENT_GARDENER_SAY: 'gsay',
 }))
 vi.mock('@wailsio/runtime', () => ({
   Clipboard: clipboard,
+  Window: { SetSize: vi.fn(async () => {}) },
   Events: {
     On: (name: string, fn: (ev: { data?: unknown }) => void) => {
       listeners.set(name, fn)
@@ -53,7 +60,7 @@ vi.mock('../lib/terminals.svelte', () => {
 })
 
 import Main from './Main.svelte'
-import Quick from './Quick.svelte'
+import Gardener from './Gardener.svelte'
 import Tray from './Tray.svelte'
 import { meeting } from '../lib/meeting.svelte'
 import { addDays, currentDay } from '../lib/calendar'
@@ -113,7 +120,7 @@ async function settle() {
   flushSync()
 }
 const find = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('button, input, select')].find(
+  [...document.querySelectorAll<HTMLElement>('button, input, select, textarea')].find(
     (b) => b.getAttribute('aria-label') === label || b.textContent?.trim() === label,
   )
 async function click(label: string) {
@@ -251,21 +258,43 @@ it('shows why a setting is refused and keeps the saved value', async () => {
   expect((find('Today') as HTMLInputElement).value).toBe('2')
 })
 
-it('plants from the quick window and closes it', async () => {
-  await open(Quick)
-  const input = find('New topic title') as HTMLInputElement
-  input.value = 'left over'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  listeners.get('quick')!({})
+it('asks the gardener by voice, and undoes what it did', async () => {
+  await open(Gardener)
+  const field = find('Ask the gardener') as HTMLTextAreaElement
+  // The shortcut opens it listening; pressed again, it sends what was said.
+  listeners.get('gshown')!({ data: true })
   await settle()
-  expect(input.value).toBe('')
-  expect(document.activeElement).toBe(input)
-  input.value = 'Call the bank'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  input.form!.requestSubmit()
+  expect(backend.DictationService.Start).toHaveBeenCalled()
+  expect(document.querySelector('.live')!.textContent).toContain('Listening')
+  listeners.get('gkey')!({})
   await settle()
-  expect(backend.TopicService.Plant).toHaveBeenCalledWith('', 'Call the bank', 'today')
-  expect(backend.AppService.HideQuick).toHaveBeenCalled()
+  await settle()
+  expect(backend.GardenerService.Ask).toHaveBeenCalledWith('plante appeler la banque')
+  expect(document.querySelector('.said')!.textContent).toBe('Planted.')
+  expect(document.querySelector('ul')!.textContent).toBe('Planted “Call the bank”')
+  // Harvesting is confirmed here.
+  await click('Harvest')
+  expect(backend.GardenerService.Harvest).toHaveBeenCalledWith('r1', 'a')
+  await click('Undo')
+  expect(backend.GardenerService.Undo).toHaveBeenCalledWith('r1')
+  expect(find('Undo')).toBeUndefined()
+  expect(document.querySelector('ul.undone')).not.toBeNull()
+  // Typing works too; a failure keeps the request.
+  backend.GardenerService.Ask.mockRejectedValueOnce(new Error('Claude took too long'))
+  field.value = 'move taxes to tomorrow'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await settle()
+  expect(document.querySelector('[role="alert"]')!.textContent).toBe('Claude took too long')
+  expect(field.value).toBe('move taxes to tomorrow')
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  expect(backend.AppService.HideGardener).toHaveBeenCalled()
+  // Typing while it listens stops the microphone.
+  listeners.get('gshown')!({ data: true })
+  await settle()
+  field.value = 'p'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  expect(backend.DictationService.Cancel).toHaveBeenCalled()
 })
 
 const report: TopicView = { ...topic, id: 'b', title: 'Write the report', greenhouseId: 'g2' }
@@ -294,7 +323,7 @@ it('shows one greenhouse or all', async () => {
 
 it('plants in the greenhouse chosen with the arrows', async () => {
   houses.items = [home, work]
-  await open(Quick)
+  await open(Tray)
   const input = find('New topic title') as HTMLInputElement
   expect(document.querySelector('.target')!.textContent).toContain('Home')
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))

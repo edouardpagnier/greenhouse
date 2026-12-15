@@ -21,6 +21,9 @@ import (
 // Environment variables passed to Claude Code (and so to its hooks).
 const (
 	EnvTopicID = "GREENHOUSE_TOPIC_ID"
+	// EnvTools names the tools the tool server gives: those of a topic's
+	// session, or the gardener's.
+	EnvTools = "GREENHOUSE_TOOLS"
 	// EnvSessionID is the session among the topic's.
 	EnvSessionID = "GREENHOUSE_SESSION_ID"
 	EnvPort      = "GREENHOUSE_PORT"
@@ -115,13 +118,14 @@ func (l *Launcher) Command(o Options) (Launch, error) {
 	return Launch{Path: path, Args: args, Env: l.environ(o.Env)}, nil
 }
 
-// Background builds a launch that belongs to no topic.
-func (l *Launcher) Background(args []string) (Launch, error) {
+// Background builds a launch that belongs to no topic. env is added to the
+// environment.
+func (l *Launcher) Background(args []string, env ...string) (Launch, error) {
 	path, err := l.binary()
 	if err != nil {
 		return Launch{}, err
 	}
-	return Launch{Path: path, Args: args, Env: l.environ(nil)}, nil
+	return Launch{Path: path, Args: args, Env: l.environ(env)}, nil
 }
 
 func (l *Launcher) binary() (string, error) {

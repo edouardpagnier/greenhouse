@@ -19,7 +19,7 @@ func (s *Shell) appMenu() *application.Menu {
 	app.AddRole(application.Quit)
 
 	file := menu.AddSubmenu("File")
-	file.Add("Plant a Topic…").SetAccelerator("CmdOrCtrl+n").OnClick(func(*application.Context) { s.quick.show() })
+	file.Add("Ask the Gardener…").SetAccelerator("CmdOrCtrl+n").OnClick(func(*application.Context) { s.gardener.show(false) })
 	file.Add("Search…").SetAccelerator("CmdOrCtrl+f").OnClick(func(*application.Context) { s.OpenSearch() })
 	file.AddSeparator()
 	file.AddRole(application.CloseWindow)

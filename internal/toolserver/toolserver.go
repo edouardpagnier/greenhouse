@@ -16,6 +16,7 @@ import (
 
 	"github.com/edouardpagnier/greenhouse/internal/claude"
 	"github.com/edouardpagnier/greenhouse/internal/domain"
+	"github.com/edouardpagnier/greenhouse/internal/gardener"
 	"github.com/edouardpagnier/greenhouse/internal/hooks"
 	"github.com/edouardpagnier/greenhouse/internal/minutes"
 )
@@ -48,6 +49,10 @@ func Serve(stdin io.Reader, stdout io.Writer, getenv func(string) string) {
 	in := bufio.NewReaderSize(stdin, 64<<10)
 	out := json.NewEncoder(stdout)
 	app := appFrom(getenv)
+	defs := minutes.ToolDefs
+	if getenv(claude.EnvTools) == gardener.Tools {
+		defs = gardener.ToolDefs // the app only runs them for the gardener's id
+	}
 	for {
 		line, err := readLine(in)
 		if err != nil {
@@ -57,7 +62,7 @@ func Serve(stdin io.Reader, stdout io.Writer, getenv func(string) string) {
 		if json.Unmarshal(line, &r) != nil || len(r.ID) == 0 || string(r.ID) == "null" {
 			continue // a notification, or not understood: nothing to answer
 		}
-		result, rerr := handle(r, app)
+		result, rerr := handle(r, app, defs)
 		msg := map[string]any{"jsonrpc": "2.0", "id": r.ID}
 		if rerr != nil {
 			msg["error"] = rerr
@@ -89,7 +94,7 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 	}
 }
 
-func handle(r request, app *app) (any, *rpcError) {
+func handle(r request, app *app, defs []minutes.ToolDef) (any, *rpcError) {
 	switch r.Method {
 	case "initialize":
 		var p struct {
@@ -111,7 +116,7 @@ func handle(r request, app *app) (any, *rpcError) {
 		if app == nil {
 			return map[string]any{"tools": []any{}}, nil
 		}
-		return map[string]any{"tools": minutes.ToolDefs}, nil
+		return map[string]any{"tools": defs}, nil
 	case "tools/call":
 		var p hooks.ToolCall
 		if err := json.Unmarshal(r.Params, &p); err != nil || p.Name == "" {

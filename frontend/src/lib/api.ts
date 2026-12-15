@@ -3,6 +3,7 @@ export {
   AppService,
   DictationService,
   FilesService,
+  GardenerService,
   GreenhouseService,
   MeetingService,
   MinutesService,
@@ -33,6 +34,7 @@ export type {
 
 export type { File as ConversationFile, Item, Step, View as ConversationView } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/conversation'
 export type { Action, Minutes, Segment } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/domain'
+export type { Reply as GardenerReply } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/gardener'
 export type { Part } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/search'
 export type { Choice } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/transcribe'
 
@@ -44,7 +46,9 @@ export const EVENT_TRANSCRIPTION = 'meeting:transcription'
 export const EVENT_OPEN_TOPIC = 'nav:open-topic'
 export const EVENT_OPEN_SEARCH = 'nav:open-search'
 export const EVENT_OPEN_SETTINGS = 'nav:open-settings'
-export const EVENT_QUICK_SHOWN = 'quick:shown'
+export const EVENT_GARDENER_SHOWN = 'gardener:shown'
+export const EVENT_GARDENER_SHORTCUT = 'gardener:shortcut'
+export const EVENT_GARDENER_SAY = 'gardener:say'
 export const EVENT_TERM_DATA = 'term:data'
 export const EVENT_TERM_EXIT = 'term:exit'
 export type { File as TopicFile } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/topicfiles'

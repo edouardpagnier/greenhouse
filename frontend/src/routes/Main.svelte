@@ -2,13 +2,14 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { Events } from '@wailsio/runtime'
-  import { AppService, EVENT_OPEN_SEARCH, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, MeetingService, TopicService, type SearchHit } from '../lib/api'
+  import { AppService, EVENT_GARDENER_SAY, EVENT_OPEN_SEARCH, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, MeetingService, TopicService, type SearchHit } from '../lib/api'
   import { meeting } from '../lib/meeting.svelte'
   import { currentDay } from '../lib/calendar'
   import { planner } from '../lib/planner.svelte'
   import { topics } from '../lib/topics.svelte'
   import { terminals } from '../lib/terminals.svelte'
   import { sessions } from '../lib/sessions.svelte'
+  import { deliver } from '../lib/gardener'
   import TopicPanel from '../lib/components/TopicPanel.svelte'
   import Greenhouses from '../lib/components/Greenhouses.svelte'
   import Herbarium from '../lib/components/Herbarium.svelte'
@@ -139,6 +140,9 @@
       if (ev.data) select(ev.data)
     })
     const offSearch = Events.On(EVENT_OPEN_SEARCH, showSearch)
+    const offSay = Events.On(EVENT_GARDENER_SAY, (ev: { data: { topicId: string; message: string } }) => {
+      void deliver(topics.byId(ev.data.topicId), ev.data.topicId, ev.data.message)
+    })
     const offSettings = Events.On(EVENT_OPEN_SETTINGS, () => {
       moving()
       view = 'settings'
@@ -152,6 +156,7 @@
       offTopic()
       offSearch()
       offSettings()
+      offSay()
     }
   })
 </script>

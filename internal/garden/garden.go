@@ -297,6 +297,19 @@ func (g *Garden) Snooze(ctx context.Context, id string, until time.Time) (domain
 	})
 }
 
+// Restore puts back what the user decides about a growing topic, as it was in
+// before: title, notes, greenhouse, due date and planning. It undoes a change.
+func (g *Garden) Restore(ctx context.Context, before domain.Topic) (domain.Topic, error) {
+	return g.mutate(ctx, before.ID, "restored", func(t *domain.Topic, now time.Time) error {
+		if t.Status != domain.StatusActive {
+			return errors.New("topic is not growing")
+		}
+		t.Title, t.Notes, t.GreenhouseID, t.DueDate = before.Title, before.Notes, before.GreenhouseID, before.DueDate
+		t.Horizon, t.NextDate, t.PlannedAt, t.DormantUntil = before.Horizon, before.NextDate, before.PlannedAt, before.DormantUntil
+		return nil
+	})
+}
+
 // Harvest marks a topic as done and moves it to the herbarium.
 func (g *Garden) Harvest(ctx context.Context, id string) (domain.Topic, error) {
 	return g.mutate(ctx, id, "harvested", func(t *domain.Topic, now time.Time) error {

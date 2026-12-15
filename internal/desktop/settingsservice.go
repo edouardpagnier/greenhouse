@@ -120,7 +120,7 @@ func (s *SettingsService) Status() SettingsStatus {
 	}
 	return SettingsStatus{
 		NotificationsAllowed: s.shell.notifier.allowed(),
-		ShortcutActive:       s.shell.quick.active() != "",
+		ShortcutActive:       s.shell.gardener.active() != "",
 		OpenAtLogin:          login,
 		AccountName:          accountName(),
 	}
@@ -155,15 +155,15 @@ func (s *SettingsService) Save(ctx context.Context, v SettingsView) error {
 	}
 	// Only when it changes: a shortcut refused at startup must not prevent
 	// saving the rest.
-	active := s.shell.quick.active()
+	active := s.shell.gardener.active()
 	if p.Shortcut != before.Shortcut {
-		if err := s.shell.quick.setShortcut(p.Shortcut); err != nil {
+		if err := s.shell.gardener.setShortcut(p.Shortcut); err != nil {
 			s.log.Warn("register shortcut", "shortcut", p.Shortcut, "err", err)
 			return errors.New("this shortcut is not available, another app may be using it")
 		}
 	}
 	if err := s.garden.SavePrefs(ctx, p); err != nil {
-		if err := s.shell.quick.setShortcut(active); err != nil {
+		if err := s.shell.gardener.setShortcut(active); err != nil {
 			s.log.Warn("restore shortcut", "err", err)
 		}
 		return err

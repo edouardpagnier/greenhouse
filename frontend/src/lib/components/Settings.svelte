@@ -10,6 +10,7 @@
   let status = $state.raw<SettingsStatus | null>(null)
   let error = $state('')
   let recording = $state(false)
+
   /** Bumped to redraw the fields from the saved values after a refusal. */
   let revision = $state(0)
 
@@ -133,7 +134,8 @@
       </section>
 
       <section>
-        <h3>Quick plant</h3>
+        <h3>Gardener</h3>
+        <p class="hint">From any app, the shortcut opens the gardener and its microphone: say what to do, such as “plant a topic to call the bank, due Friday”, then press the shortcut again. It acts on your topics with your Claude Code, which sends what you say and your topics to Anthropic; Undo takes it back.</p>
         <div class="row">
           <span>Shortcut, from any app</span>
           <span class="controls">

@@ -20,7 +20,7 @@ Each topic is a plant:
 
 > Status: early development. The app skeleton (menu bar, local storage, topic
 > lifecycle), the per-topic Claude Code terminal, the buds, the generated
-> plants and the reminders are in place, as well as quick planting and
+> plants and the reminders are in place, as well as the gardener and
 > settings.
 
 ## Next and due
@@ -165,12 +165,18 @@ allow; the minutes then say so, with *Undo*.
 Press ⌘F in the main window to search topics, notes, transcripts and minutes,
 harvested topics included. Everything happens on your Mac.
 
-## Quick plant
+## Gardener
 
-Press ⌥⇧Space in any app, type a title, press Enter: the topic is planted for
-today and you are back to what you were doing. With several
-greenhouses, the up and down arrows choose where. The shortcut can be changed
-in the settings.
+Press ⌥⇧Space in any app and say what to do: "plant a topic to call the bank,
+due Friday", "move the taxes to tomorrow", "where is the DNS topic?", "tell the
+session of the report to run the tests again". Press the shortcut again, or
+Enter, to send; you can also type. The gardener acts at once with your Claude
+Code and says what it did, with *Undo*. To harvest a topic it asks first, and it
+never deletes anything. *Ask the Gardener…* (⌘N) opens it without the
+microphone. The shortcut can be changed in the settings.
+
+What you say and the list of your topics are sent to Anthropic with each
+request.
 
 ## Reminders
 
@@ -243,6 +249,8 @@ internal/claude       Claude Code command line, environment and session lookup
 internal/conversation reads a session's file, and what Claude is writing
 internal/hooks        hook settings, `greenhouse hook` relay and local server
 internal/session      starts or resumes a topic's session; typing tends the topic
+internal/gardener     the agent called by the shortcut, and its tools
+internal/toolserver   `greenhouse mcp`, the MCP server of Greenhouse's tools
 internal/desktop      Wails glue: windows, menu bar icon, services (the only package that imports Wails)
 frontend/             Svelte 5 + TypeScript UI
 ```
