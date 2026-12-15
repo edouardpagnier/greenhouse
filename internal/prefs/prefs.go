@@ -47,6 +47,8 @@ type Prefs struct {
 	// Shortcut opens the quick plant window from anywhere, e.g.
 	// "Alt+Shift+Space". Empty means none.
 	Shortcut string `json:"shortcut"`
+	// CheckUpdates asks GitHub once a day whether a newer version is out.
+	CheckUpdates bool `json:"checkUpdates"`
 	// ClaudeBinary is the absolute path of the claude program. Empty means
 	// the one found by the login shell.
 	ClaudeBinary string `json:"claudeBinary"`
@@ -67,7 +69,7 @@ func Default() Prefs {
 	p := Prefs{
 		Reminders: true, DoneAfterMinutes: 10, WiltAfterMinutes: map[domain.Horizon]int{},
 		QuietHours: true, QuietFrom: "22:00", QuietTo: "08:00",
-		Minutes: true, Briefing: true, Manager: true, Review: true, Shortcut: DefaultShortcut,
+		Minutes: true, Briefing: true, Manager: true, Review: true, Shortcut: DefaultShortcut, CheckUpdates: true,
 	}
 	for h, d := range plant.DefaultDelays {
 		p.WiltAfterMinutes[h] = int(d / time.Minute)

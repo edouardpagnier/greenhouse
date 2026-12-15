@@ -5,6 +5,7 @@
   import { shortcutFrom, shortcutLabel } from '../settings'
   import DelayInput from './DelayInput.svelte'
   import MeetingSettings from './MeetingSettings.svelte'
+  import UpdateSettings from './UpdateSettings.svelte'
 
   let settings = $state.raw<SettingsView | null>(null)
   let status = $state.raw<SettingsStatus | null>(null)
@@ -232,6 +233,8 @@
           Claude plan too. Applies to new sessions.
         </p>
       </section>
+
+      <UpdateSettings auto={settings.checkUpdates} onauto={(on) => save({ checkUpdates: on })} />
 
       <button onclick={restoreDefaults}>Restore defaults</button>
     {/key}

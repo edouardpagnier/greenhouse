@@ -31,6 +31,29 @@ security delete-keychain greenhouse-signing.keychain-db
 security delete-generic-password -s "Greenhouse signing keychain"
 ```
 
+## Publishing a version
+
+The app updates itself from the GitHub releases (Settings › Version), and only
+installs an app signed with the same certificate as itself. Releases are
+therefore built and signed on the Mac that has the certificate, not by
+GitHub Actions: the key never leaves this Mac.
+
+```sh
+build/darwin/release-local.sh build 0.2.0    # sets the version, builds, signs, zips
+# try bin/Greenhouse.app
+build/darwin/release-local.sh publish 0.2.0  # commits the version, tags, pushes, creates the release
+```
+
+`build` needs a clean working tree. It writes the version in
+`build/config.yml` and both plists of `build/darwin`, and makes
+`bin/Greenhouse-<version>-<arch>.zip` with its `.sha256`, the names the
+updater looks for (`arm64`, `amd64` or `universal`). `publish` needs `gh`,
+signed in; the notes are the commits since the previous version, or the file
+given in `NOTES`.
+
+A copy signed otherwise (ad hoc, or a Developer ID later) cannot update a copy
+signed with the local certificate: install it by hand once.
+
 ## Signed and notarized
 
 This needs a paid Apple Developer account. Once:

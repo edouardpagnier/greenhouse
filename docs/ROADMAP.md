@@ -33,7 +33,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 23 | Claude changes the minutes of a meeting, from the topic's session | **Done** |
 | 24 | Several Claude sessions at once in a topic, in tabs | **Done** |
 | 25 | The gardener: a general agent called from anywhere by voice, instead of quick plant | **Done** |
-| 26 | Updates: check the GitHub releases, download and install a new version | Next |
+| 26 | Updates: check the GitHub releases, download and install a new version | **Done** |
 
 What real meetings show to be wrong comes before new steps.
 
@@ -681,26 +681,38 @@ Part 2: permissions (done):
   morning and at each Focus, with the user's Claude Code; no setting turns it off yet,
   besides not using the Day screen.
 
-## Step 26: updates from GitHub releases (next)
+## Step 26: updates from GitHub releases (done)
 
-- Asked for: Greenhouse checks for a new version on the GitHub releases of the repository
-  and, when there is one, downloads and installs it.
-- To decide before starting:
-  - Releases need a build: a GitHub Actions workflow on a tag (`v*`) that builds, signs and
-    attaches `Greenhouse.app` zipped, with its SHA-256.
-  - Signing: the app is not signed with a Developer ID nor notarized (set aside). A download
-    is quarantined by macOS, and an update signed with another identity loses the
-    permissions given to the app (microphone, notifications). Either a Developer ID, or a
-    check that the new app's designated requirement matches the installed one before
-    replacing it.
-  - The check is the only call Greenhouse would make to the internet by itself, to
-    `api.github.com`: off by default or asked once, never with anything about the user;
-    HTTPS only.
-  - Installing: download to the run folder (0600), check the hash and the signature,
-    refuse when a session or a meeting is busy, back up the database, replace the app and
-    restart it; keep the previous version to go back.
-  - When: at start and once a day, with a menu item *Check for Updates…*; the user chooses
-    when to install.
+- Asked for: Greenhouse checks the GitHub releases for a newer version, downloads and
+  installs it, without a Developer ID; the version installed shows in the settings, with
+  the check next to it. Going on the internet is allowed for that check.
+- Releases are built and signed on the Mac that has the local certificate
+  (`build/darwin/release-local.sh build|publish <version>`), not by GitHub Actions: putting
+  the key in GitHub's secrets would let whoever gets them sign updates. Each release holds
+  `Greenhouse-<version>-<arch>.zip` and its `.sha256`.
+- `internal/update` asks `api.github.com` for the latest release (no token, a generic
+  User-Agent, nothing about the user), compares versions, and downloads over HTTPS,
+  following redirects to GitHub's hosts only, up to 300 MB, checking the SHA-256.
+- `internal/desktop/updater.go` installs: refused while Claude works or waits, or while a
+  meeting is recorded, transcribed or written up; unzips with `ditto` into the run folder;
+  checks the bundle id and the version, then that the new app satisfies the designated
+  requirement of the running one (`codesign --verify --deep --strict -R=…`): only an app
+  signed with the same certificate passes. It backs up the database (`VACUUM INTO`, 0600),
+  moves the running app to `previous/` in the data folder, puts the new one in its place,
+  quits without asking and a detached shell reopens it once the app has quit.
+- Settings › Version: the version, *Check for updates*, then *Install x.y.z and restart*
+  and *What's new* (the release page); a daily check, on by default, that can be turned
+  off; a dot on *Settings* when a newer version is out. *Check for Updates…* in the
+  Greenhouse menu.
+- Tried with a local server serving a 0.2.0: one signed with the local certificate
+  replaced a copy of the app, backed up and kept the previous; one signed ad hoc was
+  refused, nothing moved.
+- **Trade-offs**: Greenhouse calls GitHub once a day by itself (turned off in the
+  settings), which tells GitHub the Mac's IP address. The checksum comes from the same
+  release as the app: it only catches a broken download; trust comes from the signature
+  check. Whoever gets the local signing key can publish an update this Mac accepts, as
+  they could already sign a program inheriting Greenhouse's permissions. A copy that is
+  not signed with the certificate cannot update itself.
 
 ## Step 25: the gardener (done)
 

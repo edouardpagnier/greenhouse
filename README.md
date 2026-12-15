@@ -188,12 +188,26 @@ between 22:00 and 08:00. Delays and quiet hours can be changed
 in the settings. From a notification, you can ask for another reminder later or
 leave the topic for tomorrow.
 
+## Updates
+
+Settings › Version shows the version installed. *Check for updates* (also in
+the Greenhouse menu) asks GitHub for the latest release, and Greenhouse does it
+once a day unless you turn it off. When a newer one is out, a dot shows on
+*Settings*; *Install and restart* downloads it, checks that it is signed with
+the same certificate as the app you run, backs up the database, puts the new
+app in place and restarts. The previous app is kept in
+`~/Library/Application Support/Greenhouse/previous`. Nothing is installed while
+Claude works or waits for you, or while a meeting is recorded or written up.
+
 ## Privacy and security
 
 - Everything is stored locally (`~/Library/Application Support/Greenhouse`). No
   sync, no telemetry, no network service beyond `127.0.0.1`.
 - What you tell Claude goes to Anthropic, and so do the transcripts of meetings
   when Claude writes their minutes.
+- Greenhouse itself only goes on the internet to download a transcription
+  model you chose, and to ask GitHub for its latest release (once a day, can
+  be turned off). That request carries nothing about you.
 - Greenhouse never modifies your global Claude Code settings
   (`~/.claude/settings.json`); its hooks are injected per session.
 - Hook events are only accepted on `127.0.0.1`, with a random token generated
@@ -250,6 +264,7 @@ internal/conversation reads a session's file, and what Claude is writing
 internal/hooks        hook settings, `greenhouse hook` relay and local server
 internal/session      starts or resumes a topic's session; typing tends the topic
 internal/gardener     the agent called by the shortcut, and its tools
+internal/update       finds and downloads a newer version in the GitHub releases
 internal/toolserver   `greenhouse mcp`, the MCP server of Greenhouse's tools
 internal/desktop      Wails glue: windows, menu bar icon, services (the only package that imports Wails)
 frontend/             Svelte 5 + TypeScript UI

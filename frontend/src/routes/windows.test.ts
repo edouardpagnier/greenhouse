@@ -13,6 +13,11 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
       Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), DoneForToday: vi.fn(async () => {}), NewDay: vi.fn(async () => false), Harvest: vi.fn(async () => {}),
     },
     AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideGardener: vi.fn(async () => {}) },
+    UpdateService: {
+      Status: vi.fn(async (): Promise<unknown> => ({ version: '0.1.0', latest: null, available: false, checkedAt: null, error: '', installing: '', installable: true, why: '' })),
+      Check: vi.fn(async (): Promise<unknown> => ({ version: '0.1.0', latest: { version: '0.2.0', notes: '', page: 'https://github.com/x', date: '' }, available: true, checkedAt: '2026-12-15T10:00:00Z', error: '', installing: '', installable: true, why: '' })),
+      Install: vi.fn(async () => {}), OpenRelease: vi.fn(async () => {}),
+    },
     DictationService: { Start: vi.fn(async () => {}), Stop: vi.fn(async () => 'plante appeler la banque'), Cancel: vi.fn() },
     GardenerService: {
       Ask: vi.fn(async (_: string): Promise<unknown> => ({ id: 'r1', text: 'Planted.', changes: [{ text: 'Planted “Call the bank”', undoable: true }], harvest: [{ topicId: 'a', title: 'Fix the DNS' }], undone: false })),
@@ -42,7 +47,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
 }))
 vi.mock('../lib/api', () => ({
   ...backend,
-  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_MINUTES: 'minutes', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_OPEN_SEARCH: 'search', EVENT_GARDENER_SHOWN: 'gshown', EVENT_GARDENER_SHORTCUT: 'gkey', EVENT_GARDENER_SAY: 'gsay',
+  EVENT_TOPICS_CHANGED: 'topics', EVENT_MEETING_STATE: 'meeting', EVENT_TRANSCRIPTION: 'transcription', EVENT_MINUTES: 'minutes', EVENT_OPEN_TOPIC: 'open', EVENT_OPEN_SETTINGS: 'settings', EVENT_OPEN_SEARCH: 'search', EVENT_GARDENER_SHOWN: 'gshown', EVENT_GARDENER_SHORTCUT: 'gkey', EVENT_GARDENER_SAY: 'gsay', EVENT_UPDATE: 'update',
 }))
 vi.mock('@wailsio/runtime', () => ({
   Clipboard: clipboard,
@@ -77,6 +82,7 @@ const topic: TopicView = {
 const defaults: SettingsView = {
   name: '', reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
   quietHours: true, quietFrom: '22:00', quietTo: '08:00', shortcut: 'Alt+Shift+Space', claudeBinary: '', minutes: true, briefing: true, manager: true, review: true,
+  checkUpdates: true,
 }
 
 const greenhouse = (id: string, name: string, color: string): GreenhouseInfo => ({
@@ -203,6 +209,23 @@ it('saves settings as they change', async () => {
   expect(saved).toEqual({ ...defaults, wiltToday: 180, doneAfterMinutes: 25 })
   await click('Restore defaults')
   expect(saved).toEqual(defaults)
+})
+
+it('shows the version and installs a newer one', async () => {
+  await open(Main)
+  await click('Settings')
+  expect(document.querySelector('.settings')!.textContent).toContain('Greenhouse 0.1.0')
+  expect(document.querySelector('nav .dot')).toBeNull()
+  await click('Check for updates')
+  expect(document.querySelector('.settings')!.textContent).toContain('Version 0.2.0 is out.')
+  await click('Install 0.2.0 and restart')
+  expect(backend.UpdateService.Install).toHaveBeenCalled()
+})
+
+it('shows a dot on Settings when a new version is out', async () => {
+  backend.UpdateService.Status.mockResolvedValueOnce({ version: '0.1.0', latest: { version: '0.2.0' }, available: true, installable: true })
+  await open(Main)
+  expect(document.querySelector('nav .dot')).not.toBeNull()
 })
 
 it('opens at login on request, and tells when macOS refuses', async () => {

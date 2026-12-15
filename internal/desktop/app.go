@@ -13,7 +13,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -38,6 +40,7 @@ import (
 	"github.com/edouardpagnier/greenhouse/internal/term"
 	"github.com/edouardpagnier/greenhouse/internal/topicfiles"
 	"github.com/edouardpagnier/greenhouse/internal/transcribe"
+	"github.com/edouardpagnier/greenhouse/internal/update"
 )
 
 // scrollbackBytes is the output kept per terminal to redraw it.
@@ -254,6 +257,23 @@ func Run(assets fs.FS) error {
 	working, stopWorking := context.WithCancel(ctx)
 	var background sync.WaitGroup
 
+	var updating atomic.Bool // quits without asking, to restart on the new version
+	upd := newUpdater(&updater{
+		checker: update.New(runtime.GOARCH), paths: p, store: st, prefs: g.Prefs, clock: clock.Real{}, log: logger,
+		emit: func(s UpdateStatus) {
+			if shell != nil {
+				shell.app.Event.Emit(EventUpdate, s)
+			}
+		},
+		restart: func(path string) {
+			if err := relaunch(path); err != nil {
+				logger.Warn("relaunch after update", "err", err)
+			}
+			updating.Store(true)
+			application.InvokeAsync(func() { shell.app.Quit() })
+		},
+	})
+	updates := &UpdateService{updater: upd}
 	topics := &TopicService{garden: g, sessions: sessions, recorder: recorder, transcriber: transcriber, minutes: writer, talk: talk}
 	gard = &gardener.Service{
 		Garden: g, Store: st, Minutes: minutesTools, Launcher: launcher, Dir: p.RunDir(), Env: hookServer.Env, ID: gardenerID, Clock: clock.Real{}, Name: name,
@@ -298,6 +318,7 @@ func Run(assets fs.FS) error {
 			application.NewService(&SearchService{store: st}),
 			application.NewService(&MinutesService{store: st, writer: writer, pub: pub}),
 			application.NewService(dictation),
+			application.NewService(updates),
 			application.NewService(&GardenerService{gardener: gard}),
 			application.NewService(&FilesService{files: kept}),
 			application.NewService(start),
@@ -319,7 +340,9 @@ func Run(assets fs.FS) error {
 			background.Wait()
 			terms.StopAll(2 * time.Second)
 		},
-		ShouldQuit: func() bool { return confirmQuit(terms.RunningCount(), recorder.State().Recording) },
+		ShouldQuit: func() bool {
+			return updating.Load() || confirmQuit(terms.RunningCount(), recorder.State().Recording)
+		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: BundleID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
@@ -351,6 +374,8 @@ func Run(assets fs.FS) error {
 	topics.shell = shell
 	appSvc.shell = shell
 	settings.shell = shell
+	updates.shell = shell
+	shell.updates = upd
 
 	background.Go(func() { transcriber.Run(working) })
 	background.Go(func() { writer.Run(working) })
@@ -360,6 +385,7 @@ func Run(assets fs.FS) error {
 		go shell.start()
 		go shell.notifier.start(app.Context())
 		go reminders.Run(app.Context())
+		go upd.run(app.Context())
 		go func() {
 			if err := shell.gardener.setShortcut(g.Prefs(ctx).Shortcut); err != nil {
 				logger.Warn("gardener shortcut is off", "err", err)

@@ -9,6 +9,7 @@ func (s *Shell) appMenu() *application.Menu {
 
 	app := menu.AddSubmenu("Greenhouse")
 	app.AddRole(application.About)
+	app.Add("Check for Updates…").OnClick(func(*application.Context) { s.CheckForUpdates() })
 	app.AddSeparator()
 	app.Add("Settings…").SetAccelerator("CmdOrCtrl+,").OnClick(func(*application.Context) { s.OpenSettings() })
 	app.AddSeparator()

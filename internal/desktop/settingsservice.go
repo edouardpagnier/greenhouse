@@ -38,7 +38,8 @@ type SettingsView struct {
 	// Review goes back to the topics of the day, once a day.
 	Review bool `json:"review"`
 
-	Shortcut     string `json:"shortcut"`     // "" for none
+	Shortcut     string `json:"shortcut"` // "" for none
+	CheckUpdates bool   `json:"checkUpdates"`
 	ClaudeBinary string `json:"claudeBinary"` // "" for automatic
 }
 
@@ -62,7 +63,7 @@ func toSettingsView(p prefs.Prefs) SettingsView {
 		WiltMonth:   p.WiltAfterMinutes[domain.HorizonMonth],
 		WiltSomeday: p.WiltAfterMinutes[domain.HorizonSomeday],
 		QuietHours:  p.QuietHours, QuietFrom: p.QuietFrom, QuietTo: p.QuietTo,
-		Minutes: p.Minutes, Briefing: p.Briefing, Manager: p.Manager, Review: p.Review, Shortcut: p.Shortcut, ClaudeBinary: p.ClaudeBinary,
+		Minutes: p.Minutes, Briefing: p.Briefing, Manager: p.Manager, Review: p.Review, Shortcut: p.Shortcut, ClaudeBinary: p.ClaudeBinary, CheckUpdates: p.CheckUpdates,
 	}
 }
 
@@ -74,7 +75,7 @@ func (v SettingsView) prefs() prefs.Prefs {
 			domain.HorizonMonth: v.WiltMonth, domain.HorizonSomeday: v.WiltSomeday,
 		},
 		QuietHours: v.QuietHours, QuietFrom: v.QuietFrom, QuietTo: v.QuietTo,
-		Minutes: v.Minutes, Briefing: v.Briefing, Manager: v.Manager, Review: v.Review, Shortcut: v.Shortcut, ClaudeBinary: v.ClaudeBinary,
+		Minutes: v.Minutes, Briefing: v.Briefing, Manager: v.Manager, Review: v.Review, Shortcut: v.Shortcut, ClaudeBinary: v.ClaudeBinary, CheckUpdates: v.CheckUpdates,
 	}
 }
 

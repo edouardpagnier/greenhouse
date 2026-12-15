@@ -3,6 +3,7 @@ export {
   AppService,
   DictationService,
   FilesService,
+  UpdateService,
   GardenerService,
   GreenhouseService,
   MeetingService,
@@ -25,6 +26,7 @@ export type {
   SessionView,
   SettingsStatus,
   SettingsView,
+  UpdateStatus,
   TermState,
   TopicPatch,
   TopicView,
@@ -51,5 +53,6 @@ export const EVENT_GARDENER_SHORTCUT = 'gardener:shortcut'
 export const EVENT_GARDENER_SAY = 'gardener:say'
 export const EVENT_TERM_DATA = 'term:data'
 export const EVENT_TERM_EXIT = 'term:exit'
+export const EVENT_UPDATE = 'update:status'
 export type { File as TopicFile } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/topicfiles'
 export type { Band as MorningBand, Focus as MorningFocus, Line as MorningLine } from '../../bindings/github.com/edouardpagnier/greenhouse/internal/morning'

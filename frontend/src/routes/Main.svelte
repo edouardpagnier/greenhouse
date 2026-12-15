@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { Events } from '@wailsio/runtime'
-  import { AppService, EVENT_GARDENER_SAY, EVENT_OPEN_SEARCH, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, MeetingService, TopicService, type SearchHit } from '../lib/api'
+  import { AppService, EVENT_GARDENER_SAY, EVENT_UPDATE, UpdateService, EVENT_OPEN_SEARCH, EVENT_OPEN_SETTINGS, EVENT_OPEN_TOPIC, MeetingService, TopicService, type SearchHit } from '../lib/api'
   import { meeting } from '../lib/meeting.svelte'
   import { currentDay } from '../lib/calendar'
   import { planner } from '../lib/planner.svelte'
@@ -135,11 +135,18 @@
     if (topics.loaded) terminals.retain(new Set(topics.active.flatMap((t) => [t.id, ...sessions.of(t).map((s) => s.id), ...sessions.fresh(t)])))
   })
 
+  /** A new version is out: the settings show it. */
+  let newer = $state(false)
+
   onMount(() => {
     const offTopic = Events.On(EVENT_OPEN_TOPIC, (ev: { data: string }) => {
       if (ev.data) select(ev.data)
     })
     const offSearch = Events.On(EVENT_OPEN_SEARCH, showSearch)
+    void UpdateService.Status()
+      .then((s) => (newer = s.available))
+      .catch(() => {})
+    const offUpdate = Events.On(EVENT_UPDATE, (ev: { data: { available: boolean } }) => (newer = ev.data.available))
     const offSay = Events.On(EVENT_GARDENER_SAY, (ev: { data: { topicId: string; message: string } }) => {
       void deliver(topics.byId(ev.data.topicId), ev.data.topicId, ev.data.message)
     })
@@ -157,6 +164,7 @@
       offSearch()
       offSettings()
       offSay()
+      offUpdate()
     }
   })
 </script>
@@ -168,7 +176,9 @@
   <nav>
     <button class="ghost" class:active={view === 'search'} onclick={showSearch} title="⌘F">Search</button>
     <button class="ghost" class:active={view === 'herbarium' || view === 'harvested'} onclick={() => (view = 'herbarium')}>Herbarium</button>
-    <button class="ghost" class:active={view === 'settings'} onclick={() => (view = 'settings')}>Settings</button>
+    <button class="ghost" class:active={view === 'settings'} onclick={() => (view = 'settings')}>
+      Settings{#if newer}<span class="dot" title="A new version is out"></span>{/if}
+    </button>
   </nav>
 {/snippet}
 
@@ -219,4 +229,5 @@
   .recording { flex: none; padding: 8px 16px; border-top: 1px solid var(--line); }
   .recording:empty { display: none; }
   .error { position: fixed; bottom: 4px; left: 28px; margin: 0; color: var(--sun); }
+  .dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--bud); vertical-align: middle; }
 </style>

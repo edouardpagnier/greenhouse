@@ -29,10 +29,11 @@ func init() {
 
 // Shell owns the native pieces: windows, menu bar icon, dialogs.
 type Shell struct {
-	app  *application.App
-	main *application.WebviewWindow
-	tray *application.WebviewWindow
-	icon *application.SystemTray
+	updates *updater
+	app     *application.App
+	main    *application.WebviewWindow
+	tray    *application.WebviewWindow
+	icon    *application.SystemTray
 
 	plainIcon, budIcon []byte
 
@@ -205,6 +206,14 @@ func (s *Shell) OpenTopic(id string) {
 	s.tray.Hide()
 	s.ShowMain()
 	s.app.Event.Emit(EventOpenTopic, id)
+}
+
+// CheckForUpdates shows the settings, where the version is, and asks GitHub.
+func (s *Shell) CheckForUpdates() {
+	s.OpenSettings()
+	if s.updates != nil {
+		go s.updates.check(s.app.Context())
+	}
 }
 
 // OpenSettings shows the main window on the settings screen.
