@@ -56,8 +56,7 @@ publish() {
   [ "$(git branch --show-current)" = main ] || { echo "publish from main" >&2; exit 1; }
   [ -z "$(git status --porcelain -- . ':!'"${files[0]}" ':!'"${files[1]}" ':!'"${files[2]}")" ] || { echo "only the version may be uncommitted" >&2; exit 1; }
   gh auth status > /dev/null
-  local notes
-  notes=$(mktemp)
+  notes=$(mktemp) # global: the trap runs after this function returns
   trap 'rm -f "$notes"' EXIT
   if [ -n "${NOTES:-}" ]; then
     cp "$NOTES" "$notes"
