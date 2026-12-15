@@ -1,36 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-    <dict>
-        <key>CFBundlePackageType</key>
-            <string>APPL</string>
-        <key>CFBundleName</key>
-            <string>Greenhouse</string>
-        <key>CFBundleExecutable</key>
-            <string>greenhouse</string>
-        <key>CFBundleIdentifier</key>
-            <string>io.github.edouardpagnier.greenhouse</string>
-        <key>CFBundleVersion</key>
-            <string>0.1.1</string>
-        <key>CFBundleGetInfoString</key>
-            <string>Greenhouse 0.1.0</string>
-        <key>CFBundleShortVersionString</key>
-            <string>0.1.0</string>
-        <key>CFBundleIconFile</key>
-            <string>icons</string>
-        <key>LSMinimumSystemVersion</key>
-            <string>13.0.0</string>
-        <key>NSHighResolutionCapable</key>
-            <string>true</string>
-        <key>NSMicrophoneUsageDescription</key>
-            <string>Greenhouse records the meetings you choose to record, and Claude Code uses the microphone for voice dictation (/voice).</string>
-        <key>NSAudioCaptureUsageDescription</key>
-            <string>Greenhouse records the other participants of the calls you choose to record.</string>
-        <key>NSHumanReadableCopyright</key>
-            <string>© 2026 Edouard Pagnier</string>
-        <key>NSAppTransportSecurity</key>
-        <dict>
-            <key>NSAllowsLocalNetworking</key>
-            <true/>
-        </dict>
-    </dict>
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>greenhouse</string>
+	<key>CFBundleGetInfoString</key>
+	<string>Greenhouse 0.2.0</string>
+	<key>CFBundleIconFile</key>
+	<string>icons</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.edouardpagnier.greenhouse</string>
+	<key>CFBundleName</key>
+	<string>Greenhouse</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.2.0</string>
+	<key>CFBundleVersion</key>
+	<string>0.2.0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0.0</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Greenhouse records the other participants of the calls you choose to record.</string>
+	<key>NSHighResolutionCapable</key>
+	<string>true</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Edouard Pagnier</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Greenhouse records the meetings you choose to record, and Claude Code uses the microphone for voice dictation (/voice).</string>
+</dict>
 </plist>
