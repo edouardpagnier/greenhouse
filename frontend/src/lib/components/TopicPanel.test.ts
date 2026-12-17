@@ -18,6 +18,8 @@ const { service, startNew, start, focus, say, talk, dictation, openFile, decide,
   talk: { revision: 1, items: [] as unknown[], live: '', cut: false, unreadable: false, asks: [] as unknown[] },
   service: { Update: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), Harvest: vi.fn(async () => {}),
     DoneForToday: vi.fn(async () => ({ next: '2026-12-14', horizon: 'week' })), SuggestFirst: vi.fn(async () => '2026-12-15'),
+    Cuttings: vi.fn(async (_: string): Promise<unknown[]> => []), AddCutting: vi.fn(async (..._: string[]) => ({})),
+    UpdateCutting: vi.fn(async (..._: unknown[]) => ({})), DoneCutting: vi.fn(async (..._: unknown[]) => ({})), RemoveCutting: vi.fn(async (_: string) => {}),
   },
 }))
 vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() }, Events: { On: (name: string, f: (ev: { data: string }) => void) => { listeners.set(name, f); return () => listeners.delete(name) } } }))
@@ -38,7 +40,7 @@ const topic = (p: Partial<TopicView>): TopicView => ({
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
   sessions: [], lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
   greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false,
-  size: 'sprout', vigor: 1, wilting: false,
+  size: 'sprout', vigor: 1, wilting: false, cutting: null, openCuttings: 0,
   // A topic whose Claude works has a session.
   ...(p.claudeState && p.claudeState !== 'none' && !p.sessions ? { sessions: [{ id: p.id ?? 'a', claudeState: p.claudeState, helpers: p.helpers ?? 0 }] } : {}),
   ...p,
@@ -342,4 +344,36 @@ it('shows the sessions of a topic in tabs', async () => {
   panel.show(topic({ id: 'b', sessions: [] }))
   flushSync()
   expect(tab()).toEqual([])
+})
+
+it('keeps the cuttings of a topic', async () => {
+  service.Cuttings.mockResolvedValue([
+    { id: 'c1', topicId: 'a', title: 'Call the bank', next: '', due: '2100-01-08', done: false, now: false },
+    { id: 'c2', topicId: 'a', title: 'Send the form', next: '', due: '', done: true, now: false },
+  ])
+  panel = open(topic({}))
+  await settle()
+  const list = document.querySelector('[aria-label="Cuttings"]')!
+  expect(list.querySelector('h3')!.textContent).toBe('Cuttings1')
+  expect([...list.querySelectorAll('li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Call the bank due 8 Jan', 'Send the form'])
+  // Add one with Enter.
+  const field = document.querySelector<HTMLInputElement>('[aria-label="New cutting"]')!
+  field.value = 'Ask Camille'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  field.form!.requestSubmit()
+  await settle()
+  expect(service.AddCutting).toHaveBeenCalledWith('a', 'Ask Camille', '', '')
+  // Done, then a day for it.
+  const box = document.querySelector<HTMLInputElement>('[aria-label="Done: Call the bank"]')!
+  box.checked = true
+  box.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+  expect(service.DoneCutting).toHaveBeenCalledWith('c1', true)
+  click('Call the bank due 8 Jan')
+  click('Today')
+  await settle()
+  expect(service.UpdateCutting).toHaveBeenCalledWith('c1', { next: 'today' })
+  click('Delete')
+  await settle()
+  expect(service.RemoveCutting).toHaveBeenCalledWith('c1')
 })

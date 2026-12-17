@@ -367,6 +367,9 @@ func (g *Garden) purge(ctx context.Context, t *domain.Topic) error {
 	if err := g.store.DeleteTopicFiles(ctx, t.ID); err != nil {
 		return err
 	}
+	if err := g.store.DeleteCuttingsOf(ctx, t.ID); err != nil {
+		return err
+	}
 	if err := g.store.DeleteSessions(ctx, t.ID); err != nil {
 		return err
 	}

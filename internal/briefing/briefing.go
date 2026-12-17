@@ -165,6 +165,13 @@ func (s *Service) sections(ctx context.Context, topicID string) ([]section, bool
 	if notes := strings.TrimSpace(t.Notes); notes != "" {
 		out = append(out, section{"notes", "the notes", wrap("notes", "", notes)})
 	}
+	cuttings, err := s.Store.Cuttings(ctx, topicID)
+	if err != nil {
+		s.Log.Warn("brief claude", "topic", topicID, "err", err)
+	}
+	if text := cuttingsText(cuttings); text != "" {
+		out = append(out, section{"cuttings", "the cuttings", wrap("cuttings", "", text)})
+	}
 	files, err := s.Store.TopicFiles(ctx, topicID) // latest first
 	if err != nil {
 		s.Log.Warn("brief claude", "topic", topicID, "err", err)
@@ -192,6 +199,34 @@ func (s *Service) sections(ctx context.Context, topicID string) ([]section, bool
 		out = append(out, section{"minutes " + m.ID, "the minutes of the meeting of " + at, wrap("minutes", ` meeting="`+at+`" id="`+m.ID+`"`, minutesText(minutes))})
 	}
 	return out, true
+}
+
+// cuttingsText lists the small tasks of the topic, to do first.
+func cuttingsText(cs []domain.Cutting) string {
+	var b strings.Builder
+	for _, open := range []bool{true, false} {
+		for _, c := range cs {
+			if c.Open() != open {
+				continue
+			}
+			mark := "[ ]"
+			if !open {
+				mark = "[x]"
+			}
+			b.WriteString(mark + " " + c.Title)
+			if c.NextDate != nil {
+				b.WriteString(" (to do " + *c.NextDate + ")")
+			}
+			if c.DueDate != nil {
+				b.WriteString(" (due " + *c.DueDate + ")")
+			}
+			b.WriteString("\n")
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "Small tasks of this topic, which the user calls cuttings:\n" + strings.TrimSuffix(b.String(), "\n")
 }
 
 func minutesText(m domain.Minutes) string {

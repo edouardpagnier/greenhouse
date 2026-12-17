@@ -11,6 +11,7 @@ const { backend, listeners, clipboard } = vi.hoisted(() => ({
     TopicService: {
       Active: vi.fn(), Herbarium: vi.fn(async (): Promise<TopicView[]> => []), Tend: vi.fn(async () => {}),
       Plant: vi.fn(async () => ({ id: 'new' })), Update: vi.fn(async () => {}), Replant: vi.fn(async () => {}), PlanNext: vi.fn(async () => {}), DoneForToday: vi.fn(async () => {}), NewDay: vi.fn(async () => false), Harvest: vi.fn(async () => {}),
+      Cuttings: vi.fn(async (_: string): Promise<unknown[]> => []), AddCutting: vi.fn(async (..._: string[]) => ({})), UpdateCutting: vi.fn(async () => ({})), DoneCutting: vi.fn(async () => ({})), RemoveCutting: vi.fn(async () => {}),
     },
     AppService: { OpenTopic: vi.fn(async () => {}), ShowingTopic: vi.fn(async () => {}), HideGardener: vi.fn(async () => {}) },
     UpdateService: {
@@ -77,7 +78,7 @@ const topic: TopicView = {
   id: 'a', title: 'Fix the DNS', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
   sessions: [], lastUserActivityAt: 1, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
   greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 1, updatedAt: 0, bud: false, minutesReady: false,
-  size: 'sprout', vigor: 1, wilting: false,
+  size: 'sprout', vigor: 1, wilting: false, cutting: null, openCuttings: 0,
 }
 const defaults: SettingsView = {
   name: '', reminders: true, doneAfterMinutes: 10, wiltToday: 120, wiltWeek: 1440, wiltMonth: 4320, wiltSomeday: 20160,
@@ -326,6 +327,12 @@ const openRow = async (title: string) => {
   await settle()
 }
 const titles = () => [...document.querySelectorAll('.home li .title')].map((e) => e.textContent!.trim())
+it('shows the most urgent cutting under its topic', async () => {
+  backend.TopicService.Active.mockResolvedValue([{ ...topic, cutting: { id: 'c', topicId: 'a', title: 'Call the bank', next: '', due: '2100-01-08', done: false, now: true }, openCuttings: 3 }])
+  await open(Main)
+  expect(document.querySelector('.home .cutting')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('↳ Call the bank due 8 Jan +2')
+})
+
 it('shows one greenhouse or all', async () => {
   houses.items = [home, work]
   backend.TopicService.Active.mockResolvedValue([topic, report])
@@ -663,9 +670,11 @@ it('follows, edits, copies and plants the minutes of a meeting', async () => {
   expect(backend.MinutesService.Undo).toHaveBeenCalledWith('m1')
   expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Summary"]')!.value).toBe('Le budget.')
   expect(document.querySelector('.minutes [role=status]')).toBeNull()
+  // An action becomes a cutting of the topic, or a topic of its own.
+  expect(find('New topic from action 1')).toBeDefined()
   await click('Plant action 1')
-  expect(backend.TopicService.Plant).toHaveBeenLastCalledWith('g1', 'Envoyer le bon', 'week')
-  expect(backend.TopicService.Update).toHaveBeenLastCalledWith('new', expect.objectContaining({ dueDate: '2026-12-11' }))
+  expect(backend.TopicService.AddCutting).toHaveBeenLastCalledWith('a', 'Envoyer le bon (Camille)', '', '2026-12-11')
+  expect(backend.TopicService.Plant).not.toHaveBeenCalledWith('g1', 'Envoyer le bon', 'week')
   expect(find('Plant action 1')).toBeUndefined()
   const planted = { ...action, planted: true }
   const people = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Participants"]')!

@@ -29,6 +29,9 @@ type Reminder struct {
 	Key string
 	// Due is how the due date stands; it only matters for Wilting.
 	Due Due
+	// Cutting is the most urgent cutting of a wilting topic, when it is the
+	// reason; nil otherwise.
+	Cutting *domain.Cutting
 }
 
 // Due tells how a due date stands.

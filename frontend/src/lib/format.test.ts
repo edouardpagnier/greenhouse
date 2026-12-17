@@ -6,7 +6,7 @@ const base: TopicView = {
   id: 'x', title: 't', notes: '', horizon: 'today', dueDate: '', folder: '', claudeState: 'none', helpers: 0,
   sessions: [], lastUserActivityAt: 0, lastClaudeEventAt: 0, staleAfterMinutes: 0, next: '', late: false,
   greenhouseId: 'g1', status: 'active', harvestedAt: 0, createdAt: 0, updatedAt: 0, bud: false, minutesReady: false,
-  size: 'sprout', vigor: 1, wilting: false,
+  size: 'sprout', vigor: 1, wilting: false, cutting: null, openCuttings: 0,
 }
 const topic = (p: Partial<TopicView>): TopicView => ({ ...base, ...p })
 

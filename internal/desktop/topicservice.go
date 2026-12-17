@@ -30,7 +30,11 @@ func (s *TopicService) view(ctx context.Context, t domain.Topic) TopicView {
 }
 
 func (s *TopicService) views(ctx context.Context, ts []domain.Topic) []TopicView {
-	out := toViews(ts, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
+	cuttings, err := s.garden.OpenCuttings(ctx)
+	if err != nil {
+		cuttings = nil // shown without them
+	}
+	out := toViews(ts, cuttings, s.garden.Clock().Now(), s.garden.Prefs(ctx).Delays())
 	all, err := s.garden.AllSessions(ctx)
 	if err != nil {
 		all = nil

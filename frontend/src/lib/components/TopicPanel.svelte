@@ -7,6 +7,7 @@
   import { FilesService, MeetingService, TerminalService, TopicService, type MeetingInfo, type TopicFile, type SearchHit, type TopicPatch, type TopicView } from '../api'
   import { ago, dayLabel, dayOf, dueLabel, dueStatus, horizonLabel, reason } from '../format'
   import { grow } from '../grow'
+  import Cuttings from './Cuttings.svelte'
   import Meetings from './Meetings.svelte'
   import Minutes from './Minutes.svelte'
   import NextField from './NextField.svelte'
@@ -320,6 +321,7 @@
         <div class="scroll"><TopicFiles topicId={topic.id} {files} onchange={() => loadFiles(topic.id)} /></div>
       {:else}
       <div class="scroll">
+        <Cuttings topicId={topic.id} {active} revision={topic.updatedAt} />
         <section class="notes">
           <textarea
             bind:value={notes}

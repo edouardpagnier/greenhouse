@@ -241,3 +241,32 @@ func TestAsk(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestCuttingTools(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tp, _ := f.s.Garden.Plant(ctx, "Taxes", "")
+	r := newRun()
+	out := f.call(t, r, "add_cutting", map[string]string{"topic_id": tp.ID, "title": "Call the bank", "due": "2026-12-18"})
+	id := strings.TrimPrefix(out, "Added, cutting_id: ")
+	if c := r.snapshot().Changes; len(c) != 1 || c[0].Text != "Added “Call the bank” to “Taxes”, due Fri 18 Dec" {
+		t.Fatalf("%+v", c)
+	}
+	if out := f.call(t, r, "read_topic", map[string]string{"topic_id": tp.ID}); !strings.Contains(out, "cutting_id: "+id+", Call the bank, to do; due Fri 18 Dec") {
+		t.Fatal(out)
+	}
+	if out := f.call(t, r, "list_topics", nil); !strings.Contains(out, "| 1 cuttings to do, first: Call the bank, due Fri 18 Dec") {
+		t.Fatal(out)
+	}
+	f.call(t, r, "update_cutting", map[string]any{"cutting_id": id, "done": true, "next": "tomorrow"})
+	if c := r.snapshot().Changes; c[1].Text != "Done: “Call the bank”" {
+		t.Fatalf("%+v", c)
+	}
+	f.done(r)
+	if _, err := f.s.Undo(ctx, r.reply.ID); err != nil {
+		t.Fatal(err)
+	}
+	if cs, _ := f.s.Garden.Cuttings(ctx, tp.ID); len(cs) != 0 {
+		t.Fatalf("not undone: %+v", cs)
+	}
+}

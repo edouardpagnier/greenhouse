@@ -8,6 +8,7 @@
   import { planner } from '../planner.svelte'
   import { topics } from '../topics.svelte'
   import Flag from './Flag.svelte'
+  import CuttingLine from './CuttingLine.svelte'
   import GreenhouseDot from './GreenhouseDot.svelte'
   import NextField from './NextField.svelte'
   import Plant from './Plant.svelte'
@@ -33,6 +34,7 @@
         <button class="info" onclick={() => onopen(t)}>
           <span class="title">{t.title}</span>
           <span class="why" class:hot={w.action}><GreenhouseDot topic={t} /> {w.text}</span>
+          {#if t.cutting}<CuttingLine topic={t} />{/if}
           {#if t.dueDate}<Flag label={dueLabel(t.dueDate)} />{/if}
         </button>
       </div>

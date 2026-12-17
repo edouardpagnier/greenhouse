@@ -22,7 +22,7 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 12 | Meetings: minutes by Claude | **Done** |
 | 13 | Search in topics, notes, transcripts and minutes | **Done** |
 | 14 | Claude knows its topic: title, due date, notes, minutes | **Done** |
-| 15 | Meetings: telling voices apart | Waiting for recordings to try it on |
+| 15 | Meetings: telling voices apart | Set aside: the minutes do well without it |
 | 16 | Morning review | **Done**, before step 15 |
 | 17 | New look and layout | **Done** |
 | 18 | Claude looks after the topic | **Done** |
@@ -34,10 +34,11 @@ to test it, what remains, and a go from the maintainer before the next one.
 | 24 | Several Claude sessions at once in a topic, in tabs | **Done** |
 | 25 | The gardener: a general agent called from anywhere by voice, instead of quick plant | **Done** |
 | 26 | Updates: check the GitHub releases, download and install a new version | **Done** |
+| 27 | Cuttings: small tasks inside a topic, which make it as urgent as the most urgent one | **Done** |
 
 What real meetings show to be wrong comes before new steps.
 
-Set aside: cuttings (deriving a topic from another), Developer ID certificate
+Set aside: telling voices apart (step 15), Developer ID certificate
 and distribution. Not planned, but keep the architecture open to them: Windows,
 sync, custom chat UI (Agent SDK), Jira integration.
 
@@ -412,7 +413,9 @@ What exists:
   and a command hidden in minutes: refused, and reported to the user. This
   lowers the risk without removing it.
 
-### Step 15: telling voices apart
+### Step 15: telling voices apart (set aside)
+
+- Set aside on 2026-12-15: the minutes do well enough without it for now.
 
 - *Voice 1*, *Voice 2*, which the user can name, instead of *Others* or *Room*.
   The minutes then know who said what.
@@ -681,6 +684,32 @@ Part 2: permissions (done):
   morning and at each Focus, with the user's Claude Code; no setting turns it off yet,
   besides not using the Day screen.
 
+## Step 27: cuttings (done)
+
+- Asked for: planting inside a topic rather than a new one, typically the actions of
+  minutes; the most urgent of these sub-tasks must be reminded first. Chosen: light tasks
+  (title, day, due date, done), reminded through their topic, the most urgent one shown on
+  the home screen, and *Plant* on an action of minutes makes a cutting.
+- A table `cuttings` (migration 0012). Nothing is stored on the topic:
+  `domain.Topic.WithCuttings` computes, when shown or checked for reminders, the topic as
+  urgent as its open cuttings. Its due date becomes the earliest; a cutting's day, or two
+  days before its due date, makes it a topic for today, unless the user planned the topic
+  since (as for a due date). A new day or due date on a cutting clears the topic's plan
+  date, so it may come back. `domain.Urgent` picks the cutting that needs the user first.
+- Reminders take the effective topics; a wilting one names its cutting: *“Call the bank”
+  is due 18 Dec.* The topic's own due date stays as the user set it.
+- In the topic: *Cuttings* above the notes, with a field to add one, a box to tick, and a
+  click to set its day, due date, title, or delete it. Home: the most urgent cutting under
+  the topic's title, with how many more. Minutes: *Plant* adds the action (with its owner
+  and due date) as a cutting; *New topic* keeps the former behaviour.
+- The topic's Claude sessions get its cuttings in the briefing. The gardener has
+  `add_cutting` and `update_cutting` (with Undo); `read_topic` and `list_topics` show them.
+- A purge deletes the cuttings. 100 at most per topic.
+- Tried with Claude Code 2.1.341 through the gardener: added a cutting with a day and a due
+  date, answered what is left in the topic, and ticked it when told it was done.
+- **Trade-offs**: the titles of cuttings go to Anthropic with the briefing and the
+  gardener's requests, as titles and notes already do.
+
 ## Step 26: updates from GitHub releases (done)
 
 - Asked for: Greenhouse checks the GitHub releases for a newer version, downloads and
@@ -704,6 +733,9 @@ Part 2: permissions (done):
   and *What's new* (the release page); a daily check, on by default, that can be turned
   off; a dot on *Settings* when a newer version is out. *Check for Updates…* in the
   Greenhouse menu.
+- Tried for real: release v0.2.0 published with the script; the installed 0.1.0 found it,
+  installed it in about 7 s and restarted on 0.2.0, with the database backed up and 0.1.0
+  kept in `previous/`.
 - Tried with a local server serving a 0.2.0: one signed with the local certificate
   replaced a copy of the app, backed up and kept the previous; one signed ad hoc was
   refused, nothing moved.

@@ -292,3 +292,27 @@ func TestGreenhouseSchedule(t *testing.T) {
 	f.claude(office.ID, domain.InputNeedsAnswer)
 	f.expect(time.Minute, 0, "reminders off")
 }
+
+func TestCuttingsMakeTheirTopicUrgent(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	id := f.plant("Taxes", domain.HorizonMonth, "")
+	f.expect(50*time.Hour, 0, "a topic of the month") // Friday 11
+	due := "2026-12-13"
+	if _, err := f.g.AddCutting(ctx, id, "Call the bank", "", due); err != nil {
+		t.Fatal(err)
+	}
+	got := f.expect(4*time.Hour, 1, "a cutting due soon")
+	if got[0].Title != "Taxes" || got[0].Body != "“Call the bank” is due 13 Dec. This plant would enjoy a little attention." {
+		t.Fatalf("%+v", got[0])
+	}
+	// A cutting for today, without due date.
+	g := newFixture(t)
+	other := g.plant("Report", domain.HorizonMonth, "")
+	g.g.AddCutting(ctx, other, "Send the draft", "tomorrow", "")
+	g.expect(2*time.Hour, 0, "before its day")
+	got = g.expect(26*time.Hour, 1, "its day")
+	if got[0].Body != "“Send the draft” is waiting to be done. This plant would enjoy a little attention." {
+		t.Fatalf("%+v", got[0])
+	}
+}

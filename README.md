@@ -124,6 +124,18 @@ asks for you, minutes to read, what is due or left aside. *Focus*, next to the s
 the day, asks Claude for the one topic to tackle now; *Something else* asks for another.
 Claude gets the titles of the topics and what each waits for, never their notes.
 
+## Cuttings
+
+A cutting is a small task inside a topic: add one under *Cuttings*, at the top
+of the topic's notes, then click it to give it a day or a due date. The topic
+is as urgent as its most urgent open cutting: on the day of a cutting, or two
+days before it is due, the topic comes back for today, its plant wilts if left
+aside, and the reminder names the cutting. Once you plan the topic again, your
+choice stands. The home screen shows the most urgent cutting under the topic's
+title. *Plant* on an action of minutes adds it as a cutting of the meeting's
+topic (*New topic* makes it a topic of its own). Claude in the topic's sessions
+knows its cuttings, and the gardener can add, change and tick them.
+
 ## Files of a topic
 
 The *Files* tab of a topic keeps the documents Claude made or presented there, from every

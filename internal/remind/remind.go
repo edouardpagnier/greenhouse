@@ -76,7 +76,7 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 			silent[h.ID] = p.Quiet(now)
 		}
 	}
-	ts, err := s.Garden.Active(ctx)
+	ts, cuttings, err := s.Garden.Urgency(ctx) // a topic is as urgent as its cuttings
 	if err != nil {
 		return err
 	}
@@ -87,6 +87,11 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 			continue
 		}
 		r, ok := Check(t, now, foreground, p)
+		if ok && r.Reason == Wilting {
+			if c, urgent := domain.Urgent(cuttings[t.ID]); urgent && c.NeedsAttention(now) {
+				r.Cutting = &c
+			}
+		}
 		if ok && (t.LastNotifiedKey == nil || *t.LastNotifiedKey != r.Key) {
 			due = append(due, r)
 		}
@@ -141,13 +146,20 @@ func body(r Reminder) string {
 		return "Claude has finished. Have a look when you can."
 	}
 	const nudge = "This plant would enjoy a little attention."
+	it, c := "It", r.Cutting
+	if c != nil && c.DueDate != nil && r.Topic.DueDate != nil && *c.DueDate == *r.Topic.DueDate {
+		it = "“" + c.Title + "”"
+	}
 	switch r.Due {
 	case DueOverdue:
-		return "It was due " + shortDate(*r.Topic.DueDate) + ". " + nudge
+		return it + " was due " + shortDate(*r.Topic.DueDate) + ". " + nudge
 	case DueToday:
-		return "It is due today. " + nudge
+		return it + " is due today. " + nudge
 	case DueSoon:
-		return "It is due " + shortDate(*r.Topic.DueDate) + ". " + nudge
+		return it + " is due " + shortDate(*r.Topic.DueDate) + ". " + nudge
+	}
+	if c != nil {
+		return "“" + c.Title + "” is waiting to be done. " + nudge
 	}
 	return nudge
 }

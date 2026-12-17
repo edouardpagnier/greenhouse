@@ -86,6 +86,21 @@
     save()
   }
 
+  /** An action becomes a cutting of the meeting's topic. */
+  async function cutting(i: number) {
+    const a = actions[i]
+    planting = true
+    try {
+      const title = a.task.length > 200 ? a.task.slice(0, 199) + '…' : a.task
+      await TopicService.AddCutting(topic.id, a.owner ? `${title} (${a.owner})` .slice(0, 200) : title, '', a.due)
+      editAction(i, { planted: true })
+    } catch (e) {
+      error = message(e)
+    } finally {
+      planting = false
+    }
+  }
+
   /** An action becomes a topic of the same greenhouse. */
   async function plant(i: number) {
     const a = actions[i]
@@ -175,7 +190,8 @@
           {#if a.planted}
             <span class="muted planted">Planted</span>
           {:else}
-            <button onclick={() => plant(i)} disabled={planting || !a.task.trim()} aria-label="Plant action {i + 1}" title="Make it a topic">Plant</button>
+            <button onclick={() => cutting(i)} disabled={planting || !a.task.trim()} aria-label="Plant action {i + 1}" title="Add it to this topic, as a cutting">Plant</button>
+            <button class="ghost" onclick={() => plant(i)} disabled={planting || !a.task.trim()} aria-label="New topic from action {i + 1}" title="Make it a topic of its own">New topic</button>
           {/if}
         </div>
       {:else}

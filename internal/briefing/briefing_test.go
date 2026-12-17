@@ -170,3 +170,25 @@ func TestFiles(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCuttings(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	due := "2026-12-24"
+	done := time.Now()
+	for _, c := range []domain.Cutting{
+		{ID: "a", TopicID: f.topic.ID, Title: "Send the form", DoneAt: &done, CreatedAt: time.Now()},
+		{ID: "b", TopicID: f.topic.ID, Title: "Call the bank", DueDate: &due, CreatedAt: time.Now()},
+	} {
+		if err := f.Store.SaveCutting(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.Start(ctx, f.topic.ID, f.topic.ID, 0); !strings.Contains(got, "<cuttings>\nSmall tasks of this topic, which the user calls cuttings:\n[ ] Call the bank (due 2026-12-24)\n[x] Send the form\n</cuttings>") {
+		t.Fatal(got)
+	}
+	f.Store.DeleteCutting(ctx, "b")
+	if got := f.Changes(ctx, f.topic.ID, f.topic.ID); !strings.Contains(got, "[x] Send the form") {
+		t.Fatal(got)
+	}
+}

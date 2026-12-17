@@ -52,6 +52,36 @@ type TopicView struct {
 	// Vigor goes from 1 (just tended) down to 0.15.
 	Vigor   float64 `json:"vigor"`
 	Wilting bool    `json:"wilting"`
+	// Cutting is the most urgent cutting still to do, or nil. Horizon, Next,
+	// Late and the plant take the urgency of the open cuttings; DueDate is the
+	// topic's own.
+	Cutting *CuttingView `json:"cutting"`
+	// OpenCuttings is how many cuttings are still to do.
+	OpenCuttings int `json:"openCuttings"`
+}
+
+// CuttingView is a small task inside a topic.
+type CuttingView struct {
+	ID      string `json:"id"`
+	TopicID string `json:"topicId"`
+	Title   string `json:"title"`
+	// Next and Due are YYYY-MM-DD, or "".
+	Next string `json:"next"`
+	Due  string `json:"due"`
+	Done bool   `json:"done"`
+	// Now when its day, or the notice before its due date, has come.
+	Now bool `json:"now"`
+}
+
+func toCuttingView(c domain.Cutting, now time.Time) CuttingView {
+	v := CuttingView{ID: c.ID, TopicID: c.TopicID, Title: c.Title, Done: !c.Open(), Now: c.NeedsAttention(now)}
+	if c.NextDate != nil {
+		v.Next = *c.NextDate
+	}
+	if c.DueDate != nil {
+		v.Due = *c.DueDate
+	}
+	return v
 }
 
 // TopicPatch is a partial update sent by the frontend. Absent (null) fields
@@ -69,7 +99,12 @@ type TopicPatch struct {
 	GreenhouseID *string `json:"greenhouseId,omitempty"`
 }
 
-func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
+// toView shows a topic. cuttings are its open ones.
+func toView(raw domain.Topic, cuttings []domain.Cutting, now time.Time, delays plant.Delays) TopicView {
+	t := raw
+	if raw.Status == domain.StatusActive {
+		t = raw.WithCuttings(cuttings, now)
+	}
 	p := plant.Of(t, now, delays)
 	v := TopicView{
 		ID:                 t.ID,
@@ -93,8 +128,12 @@ func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
 		Vigor:              p.Vigor,
 		Wilting:            p.Wilting,
 	}
-	if t.DueDate != nil {
-		v.DueDate = *t.DueDate
+	if raw.DueDate != nil {
+		v.DueDate = *raw.DueDate
+	}
+	if c, ok := domain.Urgent(cuttings); ok {
+		cv := toCuttingView(c, now)
+		v.Cutting, v.OpenCuttings = &cv, len(cuttings)
 	}
 	if t.Folder != nil {
 		v.Folder = *t.Folder
@@ -105,10 +144,10 @@ func toView(t domain.Topic, now time.Time, delays plant.Delays) TopicView {
 	return v
 }
 
-func toViews(ts []domain.Topic, now time.Time, delays plant.Delays) []TopicView {
+func toViews(ts []domain.Topic, cuttings map[string][]domain.Cutting, now time.Time, delays plant.Delays) []TopicView {
 	out := make([]TopicView, 0, len(ts))
 	for _, t := range ts {
-		out = append(out, toView(t, now, delays))
+		out = append(out, toView(t, cuttings[t.ID], now, delays))
 	}
 	return out
 }

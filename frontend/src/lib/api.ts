@@ -26,6 +26,8 @@ export type {
   SessionView,
   SettingsStatus,
   SettingsView,
+  CuttingPatch,
+  CuttingView,
   UpdateStatus,
   TermState,
   TopicPatch,

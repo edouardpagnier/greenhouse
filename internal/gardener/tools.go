@@ -23,6 +23,10 @@ var ToolDefs = []minutes.ToolDef{
 		`{"title":{"type":"string"},"greenhouse_id":{"type":"string"},"next":{"type":"string"},"due":{"type":"string"},"notes":{"type":"string"}}`, []string{"title"}),
 	tool("update_topic", "Changes a topic: only the fields given. due is YYYY-MM-DD, or empty to remove it. next is today, tomorrow, week, month, someday or YYYY-MM-DD. add_to_notes is appended to its notes.",
 		`{"topic_id":{"type":"string"},"title":{"type":"string"},"due":{"type":"string"},"next":{"type":"string"},"greenhouse_id":{"type":"string"},"add_to_notes":{"type":"string"}}`, []string{"topic_id"}),
+	tool("add_cutting", "Adds a cutting to a topic: a small task inside it, such as an action from a meeting, with no session of its own. next is when to do it: today, tomorrow or YYYY-MM-DD. due is a deadline, YYYY-MM-DD. The topic becomes as urgent as its most urgent cutting.",
+		`{"topic_id":{"type":"string"},"title":{"type":"string"},"next":{"type":"string"},"due":{"type":"string"}}`, []string{"topic_id", "title"}),
+	tool("update_cutting", "Changes a cutting: only the fields given. next and due as for add_cutting, empty to remove them. done true marks it done, false to do again. read_topic gives the cutting ids.",
+		`{"cutting_id":{"type":"string"},"title":{"type":"string"},"next":{"type":"string"},"due":{"type":"string"},"done":{"type":"boolean"}}`, []string{"cutting_id"}),
 	tool("done_for_today", "The user is done with a topic for today: it comes back on its next working day.", `{"topic_id":{"type":"string"}}`, []string{"topic_id"}),
 	tool("harvest_topic", "Proposes to harvest a topic, that is mark it as finished. The user confirms it in Greenhouse.", `{"topic_id":{"type":"string"}}`, []string{"topic_id"}),
 	tool("open_topic", "Shows a topic in Greenhouse's main window.", `{"topic_id":{"type":"string"}}`, []string{"topic_id"}),
@@ -54,6 +58,8 @@ type args struct {
 	AddToNotes   *string `json:"add_to_notes"`
 	Message      string  `json:"message"`
 	MeetingID    string  `json:"meeting_id"`
+	CuttingID    string  `json:"cutting_id"`
+	Done         *bool   `json:"done"`
 }
 
 // maxMessage bounds what goes to a session.
@@ -78,6 +84,8 @@ func (s *Service) call(ctx context.Context, r *run, name string, raw json.RawMes
 		return b.String(), nil
 	case "list_topics":
 		return s.topics(ctx)
+	case "update_cutting":
+		return s.updateCutting(ctx, r, a)
 	case "list_meetings", "read_minutes":
 		t, err := s.topic(ctx, a.TopicID)
 		if err != nil {
@@ -96,6 +104,15 @@ func (s *Service) call(ctx context.Context, r *run, name string, raw json.RawMes
 		return s.plant(ctx, r, a)
 	case "update_topic":
 		return s.update(ctx, r, t, a)
+	case "add_cutting":
+		c, err := s.Garden.AddCutting(ctx, t.ID, day(a.Title), day(a.Next), day(a.Due))
+		if err != nil {
+			return "", err
+		}
+		r.change(fmt.Sprintf("Added “%s” to “%s”%s", c.Title, t.Title, cuttingDates(c, s.now())), func(ctx context.Context) error {
+			return s.Garden.RemoveCutting(ctx, c.ID)
+		})
+		return "Added, cutting_id: " + c.ID, nil
 	case "done_for_today":
 		after, err := s.Garden.DoneForToday(ctx, t.ID)
 		if err != nil {
@@ -286,6 +303,10 @@ func (s *Service) topics(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	cuttings, err := s.Garden.OpenCuttings(ctx)
+	if err != nil {
+		return "", err
+	}
 	hs, _ := s.Garden.Greenhouses(ctx)
 	names := map[string]string{}
 	for _, h := range hs {
@@ -305,6 +326,9 @@ func (s *Service) topics(ctx context.Context) (string, error) {
 		if t.MinutesUnread {
 			b.WriteString(" | minutes to read")
 		}
+		if c, ok := domain.Urgent(cuttings[t.ID]); ok {
+			fmt.Fprintf(&b, " | %d cuttings to do, first: %s%s", len(cuttings[t.ID]), oneLine(c.Title), cuttingDates(c, now))
+		}
 		b.WriteString("\n")
 	}
 	if b.Len() == 0 {
@@ -316,6 +340,45 @@ func (s *Service) topics(ctx context.Context) (string, error) {
 // maxNotes bounds the notes given to Claude.
 const maxNotes = 8000
 
+func (s *Service) updateCutting(ctx context.Context, r *run, a args) (string, error) {
+	before, err := s.Store.Cutting(ctx, a.CuttingID)
+	if err != nil {
+		return "", errors.New("no such cutting")
+	}
+	c := before
+	if a.Title != nil || a.Next != nil || a.Due != nil {
+		if c, err = s.Garden.UpdateCutting(ctx, c.ID, garden.CuttingPatch{Title: a.Title, Next: a.Next, Due: a.Due}); err != nil {
+			return "", err
+		}
+	}
+	if a.Done != nil {
+		if c, err = s.Garden.DoneCutting(ctx, c.ID, *a.Done); err != nil {
+			return "", err
+		}
+	}
+	text := fmt.Sprintf("Changed the cutting “%s”%s", c.Title, cuttingDates(c, s.now()))
+	switch {
+	case !c.Open() && before.Open():
+		text = fmt.Sprintf("Done: “%s”", c.Title)
+	case c.Open() && !before.Open():
+		text = fmt.Sprintf("To do again: “%s”", c.Title)
+	}
+	r.change(text, func(ctx context.Context) error { return s.Garden.RestoreCutting(ctx, before) })
+	return "Done.", nil
+}
+
+// cuttingDates says when a cutting is to do and due.
+func cuttingDates(c domain.Cutting, now time.Time) string {
+	out := ""
+	if c.NextDate != nil {
+		out += ", for " + dayLabel(*c.NextDate, now)
+	}
+	if c.DueDate != nil {
+		out += ", due " + dayLabel(*c.DueDate, now)
+	}
+	return out
+}
+
 func (s *Service) describe(ctx context.Context, t domain.Topic) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "topic_id: %s\ntitle: %s\nnext: %s\n", t.ID, oneLine(t.Title), t.NextIn(s.now()))
@@ -325,6 +388,17 @@ func (s *Service) describe(ctx context.Context, t domain.Topic) (string, error) 
 	fmt.Fprintf(&b, "planted: %s, last worked on: %s\n", t.CreatedAt.Format("2006-01-02"), t.LastUserActivityAt.Format("2006-01-02"))
 	if notes := strings.TrimSpace(t.Notes); notes != "" {
 		fmt.Fprintf(&b, "<notes>\n%s\n</notes>\n", cut(strings.ReplaceAll(notes, "</notes", "< /notes"), maxNotes))
+	}
+	cs, err := s.Garden.Cuttings(ctx, t.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, c := range cs {
+		state := "to do"
+		if !c.Open() {
+			state = "done"
+		}
+		fmt.Fprintf(&b, "cutting_id: %s, %s, %s%s\n", c.ID, oneLine(c.Title), state, strings.ReplaceAll(cuttingDates(c, s.now()), ", ", "; "))
 	}
 	ms, err := s.Store.ListMeetings(ctx, t.ID)
 	if err != nil {
